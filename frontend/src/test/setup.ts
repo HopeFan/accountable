@@ -3,6 +3,10 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import { setCurrency } from "../lib/currency";
 
+// Tests state dates such as "Oct 30, 3:20 PM" for a fixed moment. Without a fixed
+// zone, a machine ahead of UTC shows the next day and those tests fail there.
+process.env.TZ = "UTC";
+
 afterEach(() => cleanup());
 
 // The currency is module state and local storage; start every test in USD.
