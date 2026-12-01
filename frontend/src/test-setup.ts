@@ -2,6 +2,10 @@ import { cleanup } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach } from "vitest";
 
+// Tests state dates such as "Oct 30, 3:20 PM" for a fixed moment. Without a fixed
+// zone, a machine ahead of UTC shows the next day and those tests fail there.
+process.env.TZ = "UTC";
+
 // jsdom keeps storage and the page's own element between tests, so one test's mode
 // or session would otherwise carry into the next. The page goes first, so nothing
 // on it reacts to the session ending.
