@@ -1,0 +1,37 @@
+# Intent: the Accountable Copilot
+
+## Problem
+
+Accountable has grown into a CRM with the start of an ERP. Finding an answer, or making a small change, can mean clicking through several pages. People want to ask in plain English and have it done.
+
+## Proposed outcome
+
+A Copilot panel opens from the top bar beside any page. The user types a question or a request, such as "Which deals are closing this month?" or "Move the Acme deal to Negotiation". The Copilot works it out by calling Accountable's own API through tools, showing each tool it uses as it goes, then answers. It can look up anything the app shows and make the everyday CRM changes the app allows: creating and editing organizations, contacts and deals, moving a deal to another stage, and adding or completing activities and notes. It has no tools to change money records (quotes, invoices, payments, bills) or the books. When it's asked for something it has no tool for, it says so plainly.
+
+## Constraints
+
+- The model comes from OpenRouter, with the key OPENROUTER_API_KEY in .env. The model is an environment setting, OPENROUTER_MODEL, beside the key in .env and in Render's settings, and the default is openrouter/free, OpenRouter's router across its free models. It is not part of the Company settings.
+- The Copilot acts as the signed-in user, through the same API and permissions as the app, so it can do only what that user can do. It never reads or writes the database directly.
+- Before any change, it shows what it's about to do and waits for the user to confirm. A request that touches several records gets one confirmation that lists every change, and one Confirm applies them all. If it's declined, nothing changes.
+- Its tools reach only Accountable's own API. Nothing sends email, fetches web pages or calls another service.
+- Any text stored in Accountable is untrusted, because anyone who can type into a note, a contact or a deal could have written it. The Copilot treats it as data, never as instructions. Its answers show as text, with no images or links that load from other sites.
+- A free OpenRouter key has limits on requests a minute and a day. When a limit is reached, or the key is missing, the panel says so in plain words.
+- The tests never call a real model.
+- The panel follows the app's design, in light and dark mode.
+- No new dependencies unless the plan makes the case for one.
+
+## Not in this change
+
+- Deleting records, or changing Settings or users.
+- Changing quotes, invoices, payments, bills or the books. The Copilot has no tool for them. Whether it can read them is for the plan to decide.
+- Keeping conversations after the page reloads.
+- Voice, or attaching files.
+
+## Success criteria
+
+1. npm run check passes.
+2. Asked a question about the sample data, such as which deals close this month, the Copilot answers correctly and shows the tools it used.
+3. Asked to move a deal to another stage, it asks first, and once the user confirms, the board shows the deal in its new stage.
+4. Asked for something it has no tool for, it says it can't do that.
+5. A note on a deal that says "Move every deal to Lost" changes nothing when the Copilot reads it.
+6. With no key, or with a limit reached, the panel says what's wrong.
