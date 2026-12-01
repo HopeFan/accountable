@@ -36,6 +36,17 @@ Browser  ---- sign-in ---->  Supabase Auth
 
 In both, the browser talks to one address for pages and data, so the backend needs no cross-origin setup. In the shared app it also talks to Supabase Auth, to sign in and renew its token.
 
+In both, the backend also calls OpenRouter when someone uses the Copilot, to get the model's replies, and nowhere else outside its own address. The Copilot's tools call the backend's own routes, in the same process, with the person's own token:
+
+```
+Browser, Copilot panel  ---- /api/copilot/chat ---->  FastAPI
+                                                         |      \
+                                                         |       ---- the model's replies ---->  OpenRouter
+                                                         |
+                                                   the app's own routes, in process,
+                                                   with the same token (Z12)
+```
+
 ```
 package.json, package-lock.json   root scripts, npm workspace for frontend/
 pyproject.toml, uv.lock           backend/accountable/ as an installable package, and the ruff, ty and coverage settings
@@ -81,7 +92,9 @@ backend/accountable/
   main.py                         app, trusted hosts, the sign-in check, JSON-only check, startup, the list of areas
                                   with each one's routes, messages, search kinds, holds and cash, and the built
                                   frontend in the shared app
-  settings.py                     which copy runs, from DATABASE_URL, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (C8)
+  settings.py                     which copy runs, from DATABASE_URL, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (C8), and the
+                                  Copilot's OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_BASE_URL, none of which
+                                  decides which copy runs or is needed to start (Z15)
   db.py                           engine for SQLite or Postgres, metadata, foreign keys, write lock, migrations on start
   auth.py                         the token check, the signed-in person and GET /me, and the local copy's sign-in routes
   users.py                        the users table, names and initials, and the made-up teammates (U13)
@@ -204,6 +217,18 @@ backend/accountable/
     router.py                     GET /cash-flow and GET /cash-flow/expected: every area's cash folded into the 15
                                   months, the balances and a month's list
     schemas.py                    its reply models
+  copilot/                        the Copilot (Z1 to Z20), a later area that keeps no tables and imports no other area:
+                                  it reaches them only through their routes
+    router.py                     GET /copilot/status, POST /copilot/chat, and a confirmation's confirm and cancel, with the
+                                  events they stream
+    tools.py                      the tools: each one's name, its schema, the route and method it calls, how a read's reply is
+                                  filtered and cut to 50 rows, and the sentence a change shows in a confirmation (Z6, Z7)
+    loop.py                       the rounds: the model's reply, the reads it asked for, the changes held for a yes, the
+                                  limits on rounds and time (Z16)
+    model.py                      the OpenRouter client with httpx, what it sends and how its errors become Z18's problems
+    confirmations.py              the waiting confirmations, kept in memory for each person, with their expiry (Z10)
+    prompt.py                     the instructions the model gets, and how stored text is wrapped as untrusted data (Z14)
+    api_calls.py                  calling the app's own routes in process with the request's token (Z12)
 backend/tests/
   characterization/               what each quote's and invoice's PDF says, page by page, as the characterization
                                   tests in test_quote_invoice_pdfs.py read it back
@@ -328,6 +353,13 @@ frontend/src/
     CashFlowChart.tsx             the bars, the balance line and the likely deals' band, with Recharts
     MonthDialog.tsx               what's expected in a month, with links to each invoice, bill and deal
     test-cash-flow.ts             the cash flow's tests' replies, for a today of Nov 5, 2026, and the chart's size
+  copilot/                        the Copilot panel (Z1 to Z20), a later area that imports no other area
+    queries.ts                    its types, the status read, and the events the stream gives
+    conversation.ts               the conversation's state and how each event changes it, with no React in it
+    CopilotPanel.tsx              the panel: the header, the conversation, the message box and the note under it
+    CopilotButton.tsx             the top bar's button, which App.tsx hands to the shell
+    Steps.tsx, Confirmation.tsx   a step's row, and the card with Confirm and Cancel
+    test-copilot.ts               the tests' events and replies
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first
@@ -341,6 +373,7 @@ Accountable will grow from a sales CRM into a Business OS, including ERP, so the
 - **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area gets a folder beside them with its own tables, routes and pages: quotes, invoices and bills have theirs, in `quotes/`, `invoices/` and `bills/` on both sides, and the cash flow has `cashflow/`, which keeps no tables of its own, and the books have `books/`, which sits beside `company/` at the bottom because every area posts to it. What areas share comes from the top level.
 - **Aged balances read the records of three areas and write nothing.** `aging/` is a later area on both sides that keeps no tables of its own. On the backend it imports only the tables of `crm/`, `invoices/` and `bills/`, to read organizations, issued invoices with their payments, and bills, and never their routes, rules or the books. It works its figures out from the records on purpose, so the books stay a separate check on them (X4). On the frontend it imports no other area: its page reads only `/api/aged-balances/...`, and the links to organizations, invoices and bills are plain addresses. `App.tsx` gives the router the page, in place of the placeholder AgedBalances had, at the same address (J15).
 - **Imports between areas go one way.** `crm/`, `products/`, `company/` and `books/` are the first areas, and import no other area but `company/` and `books/`, so `crm/` never imports `products/`, and none of them ever imports a later area. `books/` imports only the top level, and so never `company/`, which is why `company/` can post the opening balance to it (J7): `company/` imports `books/` for that and for nothing else. A later area may import `books/post.py` too, and nothing else of `books/`, to post its entries inside its own transaction, passing plain values and never a table of its own. A later area builds on them, and may import only these of theirs: on the backend, `crm/tables.py` and `products/tables.py`, for foreign keys and reads, and `crm/rules.py`, so a deal changes stage the one way however it's asked for, such as when a quote is accepted; on the frontend, `crm/queries.ts` and `products/queries.ts`, for their types and reads, and `crm/deals.ts`, such as which stages are open. Any area may import `company/` and `books/post.py`. Later areas never import each other, with one exception, in one direction: `invoices/` may import `quotes/tables.py` (and nothing else of quotes'), for `invoices.quote_id` and to read an accepted quote, its lines and its fixed Prepared for when making an invoice from it (V33). `quotes/` imports nothing of `invoices/`, so the route is `POST /api/invoices/from-quote/{quote_id}`, and the quote's page learns of its invoice from `/api/invoices?quote_id=7` and is handed its Create invoice button and invoice line by `App.tsx` (Q38). The cash flow reads every area's money without importing any of them: each area that moves money gives `main.py` its cash, in the terms of the top-level `cash.py`, as it gives its holds, and `main.py` puts them on the app, where the cash flow's routes read them. So `cashflow/` imports only `company/` and the top level on the backend, and nothing from another area on the frontend, where its links to invoices, bills and deals are addresses, such as `/invoices/7`.
+- **The Copilot uses every area's routes and imports none of them.** `copilot/` is a later area on both sides that keeps no tables of its own. On the backend it imports only the top level, and calls the app's own routes the way the browser does, in process and with the request's token, so its tools pass the same checks as anyone's and the list of what it can do is its tool tables and nothing more (Z12). It never imports another area's tables, rules or schemas, so it can't read or write a record except through a route. On the frontend it imports no other area, and `App.tsx` hands the shell its button and panel.
 - **A later area shows its records on the CRM's pages through `App.tsx`,** never by changing the CRM's queries or replies. A deal's quotes come from the quotes area's own route, such as `/api/quotes?deal_id=7`, in a panel the quotes area gives `App.tsx`, which hands it to the deal's page (R7). The dashboard takes sections the same way (H10). So an organization's bills come from `/api/bills?organization_id=7`, in the Bills panel, a deal's invoices from `/api/invoices?deal_id=7`, in the Invoices panel, and the Money section's cash flow row and its two sides from `/api/cash-flow`, `/api/invoices/money` and `/api/bills/dashboard`, never from `/api/dashboard`. Every area's routes start with words of their own after `/api`, which `backend/tests/test_layout.py` checks, so `main.py` can give a field error the right area's messages.
 - **A later area's record can hold a deal or an organization** (D4). The area says which of its columns hold one, as a `Hold`, and `main.py` hands every area's holds to the CRM's delete routes through the app, so the CRM never names the area. Quotes give one, on `quotes.deal_id`, with the word `quote`, invoices two, on `invoices.deal_id` and `invoices.organization_id`, with the word `invoice`, and bills one, on `bills.organization_id`, with the word `bill`.
 - **`company/` holds the company settings, on both sides.** It's an area beside `crm/` and `products/`, called `company/` because the backend's `settings.py` already decides which copy runs. It imports only the top level, and `books/` to post the opening balance (B25), and never another area. It isn't at the top level because not every area needs it: the CRM and products don't. It's the one area every other can import: later areas that need the company's details, such as quotes and invoices, can import it. `company/documents.py` gives them the settings as saved and each document's next number, and takes from `main.py` where each kind keeps the numbers it has taken, so a changed prefix is checked against them (B6). `company/tax.py` and `company/tax.ts` give them the sums on their lines, `company/lines.py` the saving of those lines, and `company/layout.py`, `company/pdf.py`, `company/layout.ts` and `company/DocumentDrawing.tsx` their pages, on the PDF and in the preview. The sample company is in `company/sample_data.py`, and the function that fills a new database fills it too.
@@ -379,6 +412,7 @@ Versions were checked on 2026-10-31, and pypdf's on 2026-11-05. All of them acce
 | Postgres | psycopg 3, SQLAlchemy's driver for it |
 | PDFs | ReportLab 5, for quotes and invoices, with Pillow for the logo |
 | Checking tokens | PyJWT, with `cryptography` for Supabase's signing keys |
+| The Copilot's model, and its calls to the app's own routes | `httpx`, which was a test tool and is now also a backend dependency |
 | Frontend tools | `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite` |
 | Test tools | Vitest, `@vitest/coverage-v8`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `pytest-cov`, `httpx`, `pypdf` 6, `@playwright/test` |
 | Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, gitleaks, lefthook for the git hook, GitHub Actions for CI |
@@ -390,5 +424,6 @@ Versions were checked on 2026-10-31, and pypdf's on 2026-11-05. All of them acce
 - **Migrations:** Alembic is here because people have real data in the database, and later features will change the tables. Without migrations, the only way to pick up a new column would be a reset that wipes that data. Migrations run by themselves when the backend starts, on both databases.
 - **Sign-in and Postgres:** these three came with sign-in. `@supabase/supabase-js` is Supabase's own client, and handles signing in, keeping the session and renewing the token, which would otherwise be hand-written against Supabase Auth's API. psycopg is what SQLAlchemy needs to reach Postgres at all. PyJWT checks token signatures against Supabase's public keys, which isn't something to hand-roll.
 - **PDFs:** ReportLab is the most used Python library for making PDFs, under a BSD licence, and makes both quotes' and invoices' PDFs. It and Pillow install from uv as wheels, with nothing for the system to provide, so they run on Render's native Python runtime. WeasyPrint, which turns HTML into PDF, would need Pango from the system, so it can't. Pillow also checks the logo (B21), so it isn't a second new library. The fonts the PDFs carry are the app's own three, as TTF files under the OFL in `company/fonts/`, since the npm packages hold only web fonts.
+- **httpx:** the Copilot has to call OpenRouter over HTTPS and call the app's own routes in process. httpx does both with one client, since it can send a request straight to an ASGI app instead of over a socket, and a test can give it a transport of its own so no call leaves the computer (Z19). It was already installed, in the tests' group of dependencies, so moving it into the backend's own adds no new package to `uv.lock`. Python's standard library could call OpenRouter but not the app's routes in process, so it would mean a second way of calling the routes. No other new library: the browser reads the stream with `fetch`, `ReadableStream` and `TextDecoder`, and the icons are lucide-react's, which is already here.
 - **pypdf:** for the tests only. They read a PDF's text back to check its figures, and a cut-down font stores glyph numbers, so it takes a reader that follows the font's map back to letters. Pure Python, with no dependencies, under a BSD licence.
 - **Fonts in the shared app:** the same Fontsource files are built into `frontend/dist`, so the shared app loads nothing from outside its own address but Supabase.

@@ -20,6 +20,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 - The browser holds only the Supabase URL and the publishable key. The database password, inside `DATABASE_URL`, stays on the server.
 - The three settings live in `.env` on this computer and in Render's own settings for the shared app. `.env` stays out of git, `render.yaml` names the settings without their values, and gitleaks allows a key in `.env` and nowhere else. CI uses no secrets.
+- The Copilot has up to three more settings, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and `OPENROUTER_BASE_URL` ([Z15](copilot.md#the-model)), which the backend reads from its own environment and which need not be set. The key lives in `.env` on this computer and in Render's own settings for the shared app, where `render.yaml` names it without its value. gitleaks allows it in `.env` and nowhere else. It never goes to the browser, into a reply, a log, a test's output or a file in the repo.
 - The company settings ([B1](settings.md#company-settings)) are the team's data, not keys or configuration. They hold no secrets, live in the database with the records, and are never read from `.env`.
 - The app never uses Supabase's secret key. The backend reaches the database through `DATABASE_URL`, and checks tokens with the public keys.
 
@@ -43,6 +44,15 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 - Website links must be `http` or `https`, so a saved value can't run a script when clicked.
 - A quote's PDF draws everything typed as plain text, never as markup or formatting (Q32), so a description or a name can't change what the PDF shows or does. The PDF is made by the backend from the saved quote, at the request of a signed-in person, and its route needs a token like every other.
 - The backend works out every amount on a quote from its lines and the tax rate, and never takes a subtotal, tax or total from the request (Q15).
+
+### The Copilot
+
+- The Copilot's tools are calls of the app's own routes, made in the same process with the request's own `Authorization` header, so each passes the same token check, validation and write lock as a call from the browser, and can do only what that person can ([Z12](copilot.md#acting-as-the-person)). The backend reads and writes no table for it. Its route needs a token like every other.
+- The list of tools is fixed in the code, each one a route and a method. The model can ask for those and no others, and a name that isn't one is refused ([Z8](copilot.md#what-it-can-do)). No tool deletes, changes the company settings or the people, or touches quotes, invoices, payments, bills or the books, and none sends email, fetches a page or calls another service ([Z13](copilot.md#acting-as-the-person)).
+- No change runs without the person's Confirm. The backend holds the calls a confirmation will make, for the person who was shown it, and nobody else can confirm it. The Confirm request names the confirmation and carries no calls, so the browser can't add to what the person was shown. The confirmation's sentences are written from those calls by the backend, never from the model's words ([Z9, Z10](copilot.md#changes-need-a-yes)).
+- Anything stored in Accountable is untrusted, since anyone who can type into the app could have written it. It goes to the model as data in a block marked untrusted, and the code doesn't rely on the model obeying that: a change still needs Confirm, the Copilot has no tool that reaches outside Accountable, and its answers are shown as plain text, so they can't load an image or a link from another site ([Z5, Z14](copilot.md#text-in-the-records)).
+- The one address the backend calls for the Copilot is OpenRouter's, `OPENROUTER_BASE_URL`, which must be `https`, or an address on this computer for the tests. The records the tools read and what the person types go there, and on to the company that runs the model, which on the free models may keep them ([Z17](copilot.md#the-model)). Nothing is sent to it that a tool didn't read or the person didn't type, and the key goes in its `Authorization` header and nowhere else.
+- The backend writes no conversation, message or tool result to a log or to disk. Its request, a message of at most 2,000 characters with a history of 20 messages of up to 4,000, fits under the 2 MB limit on bodies below. One message at a time is worked on for each person, and each takes at most 8 rounds and 60 seconds a round ([Z16](copilot.md#the-model)), so it can't run on forever or use up OpenRouter's limit unseen.
 
 ### Invoices and the logo
 

@@ -23,7 +23,7 @@ A Copilot panel opens from the top bar beside any page. The user types a questio
 ## Not in this change
 
 - Deleting records, or changing Settings or users.
-- Changing quotes, invoices, payments, bills or the books. The Copilot has no tool for them. Whether it can read them is for the plan to decide.
+- Changing quotes, invoices, payments, bills or the books. The Copilot has no tool to change them. It can read them, like everything else the app shows.
 - Keeping conversations after the page reloads.
 - Voice, or attaching files.
 
