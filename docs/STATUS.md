@@ -1276,3 +1276,12 @@ Built on the `copilot` branch, following `docs/changes/copilot/plan.md`. The Cop
 - `package-lock.json` is back as it was at the start of the branch: the earlier `npm install` had moved `typescript-eslint` and others without being asked. The `backend.md` routes table is whole again.
 - Independent review (Codex): the person's name is typed into a profile, so it now goes to the model inside the untrusted block and not into the instruction sentences (Z14), with a test using an instruction-like name.
 - Not done: `update_activity` with only an id, `add_activity` with no deal or contact, and the other nits from the review.
+
+### Copilot: harness improved
+
+Run of `docs/IMPROVE.md` on the Copilot. It read the Copilot sessions' logs (the build, the spec and plan, the review fixes), their Stop hook runs and failed tool results, and the earlier sessions for the same causes. No other branch has a harness change that this branch lacks.
+
+- **Corrections added to `AGENTS.md`:** `sed -i` needs `sed -i ''` on macOS (seen on currency, dark-mode, main twice and here), and don't end a turn while a background `npm run check` runs, because the Stop hook's `check:quick` then overlaps it and times out the paging tests in `DataTable`, `Journal`, `AgedTable` and `QuoteForm` (seen in the build, the spec session and here, five reruns).
+- **Seen once, added to `docs/IMPROVE.md`:** a test naming a tool or message from memory, end-to-end edits first run inside the full check, a sleep in an end-to-end test, a person's typed name in the system prompt (found only by Codex's review), and a confirmation that cut what it confirmed.
+- **`docs/IMPROVE.md` itself:** says to leave out the session doing the run by its id, to write log-reading scripts with Write (the hook on the environment file stops a command that names it, a script's pattern included), how to pick out the person's own messages, and that a branch's harness commit already in this branch needs no merge note.
+- **Left alone:** the environment-file and bare-`python` hook stops (a hook already stops them, with no harm done), and the open nits from the first review, which stay listed above as not done.
