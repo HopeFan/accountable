@@ -420,14 +420,14 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `POST /copilot/confirmations/{id}/confirm` | Makes the changes a confirmation lists, in order, as the person who was shown it, and answers as a stream of events, with no call to the model (Z10) |
 | `POST /copilot/confirmations/{id}/cancel` | Drops a waiting confirmation. Body `{}`. Answers with `{"ok": true}`, whether or not it was still there |
 
-The Copilot's two streams are `application/x-ndjson`, one JSON object a line, each flushed as it is made, and say everything that can go wrong in their events, so that once the token and the body are accepted, the reply is a 200 and the browser writes nothing to its console (Q2, Z18). The events are:
+The Copilot's two streams are `application/x-ndjson`, with `Cache-Control: no-cache` and `X-Accel-Buffering: no`, one JSON object a line, each flushed as it is made, and say everything that can go wrong in their events, so that once the token and the body are accepted, the reply is a 200 and the browser writes nothing to its console (Q2, Z18). Each object has a `type`, the event's name in the table below, beside its own fields. A stream that ends with none of the last four is a failure nobody planned for, and the panel says it couldn't reach the model. The events are:
 
 | Event | Fields | When |
 |---|---|---|
-| `step` | `id`, `tool`, `label`, `detail`, `state` (`working`, `done` or `failed`), `summary` | A tool starts, then again, with the same `id`, when it ends, with what it found or why it failed (Z4) |
+| `step` | `id`, `tool`, `kind` (`read` or `change`), `label`, `detail`, `state` (`working`, `done` or `failed`), `summary` | A tool starts, then again, with the same `id`, when it ends, with what it found or why it failed (Z4). A change the model asked for is a step too, which ends `done` with "Ready to confirm" once its records are found, and a step in a Confirm's stream is one of the changes being made |
 | `confirmation` | `id`, `changes`, each `{"text": ...}` | The model asked for changes. The stream ends after it (Z9) |
 | `answer` | `text` | The model answered. The stream ends after it (Z5) |
-| `done` | `text` | A confirmation was applied, with the sentence the panel shows (Z10). The stream ends after it |
+| `done` | `ok`, `text` | A confirmation was applied, with the sentence the panel shows (Z10). `ok` is false when a route refused one of its changes, and `text` then says what was made, what was refused with the route's words and what wasn't tried. The stream ends after it |
 | `problem` | `code`, `text` | Something stopped the work, with one of Z18's messages and its code, such as `no_key`, `key_refused`, `rate_minute`, `rate_day`, `rate_unknown`, `no_credit`, `no_tools`, `unreachable`, `too_many_rounds`, `busy` or `expired`. The stream ends after it |
 
 The books have no route that adds, changes or deletes an entry, so `POST`, `PATCH` and `DELETE` to `/books/...` get a 405 (J6).

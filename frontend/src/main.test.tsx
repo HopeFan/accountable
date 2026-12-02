@@ -8,7 +8,7 @@ import { META, mockApi, user } from "./test-utils";
 
 describe("starting the app", () => {
   it("puts it in the page's root element, on the sign-in screen and then the Dashboard", async () => {
-    mockApi({
+    const calls = mockApi({
       "GET /meta": META,
       "GET /me": { id: "alex", name: "Alex Rivera", email: "alex@accountable.example", initials: "AR" },
       "GET /local/teammates": [{ id: "alex", name: "Alex Rivera", email: "alex@accountable.example", initials: "AR" }],
@@ -54,6 +54,9 @@ describe("starting the app", () => {
     const bar = within(page.getByRole("banner"));
     expect(bar.getByLabelText("Search organizations, contacts, deals and products")).toBeTruthy();
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();
+    // The Copilot's button is in the bar, and nothing is read for it until its panel is opened.
+    expect(bar.getByRole("button", { name: "Copilot" })).toBeTruthy();
+    expect(calls.some((call) => call.path.startsWith("/copilot"))).toBe(false);
     const money = within(await page.findByRole("region", { name: "Money" }));
     expect(await money.findByRole("region", { name: "Cash flow" })).toBeTruthy();
     expect(await money.findByRole("region", { name: "Owed to us" })).toBeTruthy();

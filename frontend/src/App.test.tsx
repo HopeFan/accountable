@@ -303,6 +303,18 @@ describe("the app, signed in", () => {
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();
   });
 
+  it.each(["/", "/organizations", "/deals", "/pipeline", "/products", "/quotes", "/invoices", "/bills", "/settings"])(
+    "has the Copilot button in the bar at %s, and reads nothing for it until the panel is opened",
+    async (path) => {
+      visit(path);
+      render(<App />);
+      const button = await within(screen.getByRole("banner")).findByRole("button", { name: "Copilot" });
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("region", { name: "Copilot" })).toBeNull();
+      expect(calls.some((call) => call.path.startsWith("/copilot"))).toBe(false);
+    },
+  );
+
   it("links the top bar to the nine sections, in order, Quotes, Invoices and Bills last", async () => {
     visit("/");
     render(<App />);

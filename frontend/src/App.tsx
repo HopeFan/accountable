@@ -22,6 +22,9 @@ import type { RecordPanel } from "./components/RecordLayout";
 import { Search } from "./components/Search";
 import { Shell, type Section } from "./components/Shell";
 import { SignedIn } from "./components/SignIn";
+import { CopilotButton } from "./copilot/CopilotButton";
+import { CopilotPanel } from "./copilot/CopilotPanel";
+import { CopilotProvider } from "./copilot/CopilotProvider";
 import { Contact } from "./crm/pages/Contact";
 import { Dashboard, type DashboardSection } from "./crm/pages/Dashboard";
 import { Contacts } from "./crm/pages/Contacts";
@@ -109,7 +112,18 @@ const MENU_LINKS = [ACCOUNTING_LINKS];
 
 function AppShell() {
   useMeta(); // Fetched early, because it never changes and forms need it straight away.
-  return <Shell sections={SECTIONS} search={<Search groups={SEARCH_GROUPS} />} menuLinks={MENU_LINKS} />;
+  // The Copilot's conversation lives here, in the signed-in tree, so it outlasts a page but never a session (Z2).
+  return (
+    <CopilotProvider>
+      <Shell
+        sections={SECTIONS}
+        search={<Search groups={SEARCH_GROUPS} />}
+        copilotButton={<CopilotButton />}
+        copilotPanel={<CopilotPanel />}
+        menuLinks={MENU_LINKS}
+      />
+    </CopilotProvider>
+  );
 }
 
 const router = createBrowserRouter([

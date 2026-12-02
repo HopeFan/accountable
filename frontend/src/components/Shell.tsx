@@ -15,9 +15,16 @@ export type Section = { to: string; label: string; icon: ReactNode };
  * menu come from App.tsx, because they know about each area. Below 1536px wide the links drop their icons and
  * close up, so nine sections fit at every width from 1280px, even beside the widest date (N1).
  */
-type Props = { sections: Section[]; search: ReactNode; menuLinks: MenuGroup[] };
+type Props = {
+  sections: Section[];
+  search: ReactNode;
+  /** The round button after the date, and the panel it opens, which sits over the page's right edge (Z1). */
+  copilotButton: ReactNode;
+  copilotPanel: ReactNode;
+  menuLinks: MenuGroup[];
+};
 
-export function Shell({ sections, search, menuLinks }: Props) {
+export function Shell({ sections, search, copilotButton, copilotPanel, menuLinks }: Props) {
   const today = useToday();
   return (
     <div className="flex min-h-screen flex-col">
@@ -42,7 +49,10 @@ export function Shell({ sections, search, menuLinks }: Props) {
         </nav>
         <div className="ml-auto flex items-center gap-3">
           {search}
-          <span className="num text-[13px] whitespace-nowrap text-muted">{formatDate(today)}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="num text-[13px] whitespace-nowrap text-muted">{formatDate(today)}</span>
+            {copilotButton}
+          </div>
           <UserMenu groups={menuLinks} />
         </div>
       </header>
@@ -50,6 +60,7 @@ export function Shell({ sections, search, menuLinks }: Props) {
       <main className="flex min-h-0 flex-1 flex-col">
         <Outlet />
       </main>
+      {copilotPanel}
       <Toaster position="bottom-center" toastOptions={{ className: "font-sans" }} />
     </div>
   );

@@ -1,4 +1,4 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { chromium, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import {
@@ -230,14 +230,15 @@ async function tabThrough(page: Page, presses: number) {
 test("every control can be reached by Tab and shows a focus ring", async ({ page }) => {
   await page.goto("/organizations");
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  // Past the nine sections, the search box, the menu, Add, the table's search and its headings.
-  const table = await tabThrough(page, 24);
+  // Past the nine sections, the search box, the Copilot button, the menu, Add, the table's search and its headings.
+  const table = await tabThrough(page, 25);
   for (const name of [
     "A Dashboard",
     "A Deals",
     "A Products",
     "A Bills",
     "INPUT Search organizations, contacts, deals and products",
+    "BUTTON Copilot",
     `BUTTON Menu for ${SIGNED_IN.name}`,
     "BUTTON Add organization",
     "INPUT Search organizations",
@@ -364,6 +365,7 @@ test("the top bar stays on one line at 1280 by 720, even with the widest date", 
     bar.getByRole("navigation", { name: "Sections" }),
     bar.getByRole("combobox"),
     date,
+    bar.getByRole("button", { name: "Copilot" }),
     bar.getByRole("button", { name: `Menu for ${SIGNED_IN.name}` }),
   ]) {
     const box = (await part.boundingBox())!;
@@ -372,6 +374,75 @@ test("the top bar stays on one line at 1280 by 720, even with the widest date", 
     expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + barBox.height);
     expect(box.x + box.width).toBeLessThanOrEqual(barBox.x + barBox.width);
   }
+});
+
+// The widest date, at the widths the bar is tightest, with and without a 15px scrollbar, which takes 15px from the bar.
+async function expectTheBarToFit(page: Page, width: number, scrollbar: boolean) {
+  await page.clock.install({ time: new Date(2026, 10, 30, 12, 0) });
+  await page.setViewportSize({ width, height: 720 });
+  await page.goto("/products");
+  if (scrollbar) {
+    await page.addStyleTag({ content: "html { overflow-y: scroll; } ::-webkit-scrollbar { width: 15px; }" });
+    await expect.poll(() => page.evaluate(() => window.innerWidth - document.documentElement.clientWidth)).toBe(15);
+  }
+  const bar = page.getByRole("banner");
+  await expect(bar).toContainText("Nov 30, 2026");
+  const barBox = (await bar.boundingBox())!;
+  expect(barBox.height).toBe(56);
+  expect(await linesOf(bar.getByRole("navigation", { name: "Sections" }).getByRole("link"))).toEqual([
+    1, 1, 1, 1, 1, 1, 1, 1, 1,
+  ]);
+  expect(await linesOf(bar.getByText("Nov 30, 2026"))).toEqual([1]);
+  const parts = [
+    bar.getByRole("navigation", { name: "Sections" }),
+    bar.getByRole("combobox"),
+    bar.getByText("Nov 30, 2026"),
+    bar.getByRole("button", { name: "Copilot" }),
+    bar.getByRole("button", { name: `Menu for ${SIGNED_IN.name}` }),
+  ];
+  let right = -Infinity;
+  for (const part of parts) {
+    const box = (await part.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(right);
+    expect(box.x + box.width).toBeLessThanOrEqual(barBox.x + barBox.width);
+    right = box.x + box.width;
+  }
+  expect((await bar.getByRole("combobox").boundingBox())!.width).toBe(150);
+  expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+}
+
+for (const width of [1280, 1536]) {
+  test(`the top bar, with the Copilot button, fits on one line at ${width}px`, async ({ page }) => {
+    await expectTheBarToFit(page, width, false);
+  });
+
+  // Headless Chromium hides scrollbars unless told not to, so this one has a browser of its own.
+  test(`the top bar, with the Copilot button, fits on one line at ${width}px with a 15px scrollbar`, async ({
+    storageState,
+    baseURL,
+  }) => {
+    const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+    try {
+      const context = await browser.newContext({ baseURL, storageState });
+      await expectTheBarToFit(await context.newPage(), width, true);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test("the Tab order has the Copilot button between the search box and the menu, with its focus ring", async ({
+  page,
+}) => {
+  await page.goto("/organizations");
+  await page.getByRole("banner").getByRole("combobox").focus();
+  await page.keyboard.press("Tab");
+  const copilot = page.getByRole("banner").getByRole("button", { name: "Copilot" });
+  await expect(copilot).toBeFocused();
+  await expect(copilot).toHaveCSS("outline-style", "solid");
+  await expect(copilot).toHaveCSS("outline-color", "rgb(17, 138, 178)");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("banner").getByRole("button", { name: `Menu for ${SIGNED_IN.name}` })).toBeFocused();
 });
 
 test("the Company settings form can be tabbed through in order, with a focus ring on each box", async ({ page }) => {

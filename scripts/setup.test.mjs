@@ -5,6 +5,7 @@ import {
   SHARED_SETTINGS,
   afterFailedInstall,
   commandFor,
+  copilotSettings,
   isReady,
   localEnv,
   needsInstall,
@@ -144,5 +145,43 @@ describe("localEnv", () => {
     const given = { ...shared };
     localEnv(given);
     expect(given).toEqual(shared);
+  });
+});
+
+describe("localEnv and the Copilot", () => {
+  const copilot = {
+    OPENROUTER_API_KEY: "sk-or-real",
+    OPENROUTER_MODEL: "vendor/model",
+    OPENROUTER_BASE_URL: "https://openrouter.example/api/v1",
+  };
+
+  it("leaves out the Copilot's three settings, in any case", () => {
+    expect(localEnv({ ...copilot, PATH: "/usr/bin" })).toEqual({ PATH: "/usr/bin" });
+    expect(localEnv({ openrouter_api_key: "x", OpenRouter_Model: "y", Openrouter_Base_Url: "z" })).toEqual({});
+  });
+});
+
+describe("copilotSettings", () => {
+  it("takes the key and the model from the shell", () => {
+    expect(copilotSettings({ OPENROUTER_API_KEY: "shell-key", OPENROUTER_MODEL: "a/b", PATH: "/usr/bin" })).toEqual({
+      OPENROUTER_API_KEY: "shell-key",
+      OPENROUTER_MODEL: "a/b",
+    });
+  });
+
+  it("takes them from the settings file's text when the shell has none, preferring the shell", () => {
+    const text = "OPENROUTER_API_KEY=file-key\nOPENROUTER_MODEL=file/model";
+    expect(copilotSettings({}, text)).toEqual({ OPENROUTER_API_KEY: "file-key", OPENROUTER_MODEL: "file/model" });
+    expect(copilotSettings({ OPENROUTER_API_KEY: "shell-key" }, text).OPENROUTER_API_KEY).toBe("shell-key");
+  });
+
+  it("leaves every other name out of the file's text, the base URL and the shared app's settings included", () => {
+    const text = "DATABASE_URL=postgresql://x\nOPENROUTER_BASE_URL=http://elsewhere\nOPENROUTER_API_KEY=k";
+    expect(copilotSettings({}, text)).toEqual({ OPENROUTER_API_KEY: "k" });
+  });
+
+  it("counts a blank value as not set, and reads nothing when no text is passed", () => {
+    expect(copilotSettings({ OPENROUTER_API_KEY: "  " }, "OPENROUTER_MODEL=")).toEqual({});
+    expect(copilotSettings({})).toEqual({});
   });
 });

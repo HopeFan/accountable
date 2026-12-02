@@ -3,7 +3,16 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { startSignedIn } from "../test-utils";
-import { ApiError, CONNECTION_MESSAGE, api, download, fetchFile, isConnectionLost, onReconnect } from "./api";
+import {
+  ApiError,
+  CONNECTION_MESSAGE,
+  api,
+  download,
+  fetchFile,
+  isConnectionLost,
+  onReconnect,
+  streamLines,
+} from "./api";
 import { queryDefaults } from "./queryDefaults";
 import { SESSION_KEY, signInWithToken, signOut, useSession } from "./session";
 
@@ -295,5 +304,98 @@ describe("after the browser reports offline", () => {
       mutationFn: () => api("/deals/1", { method: "PATCH", body: {} }),
     });
     await expect(mutation.execute(undefined)).resolves.toEqual({ saved: true });
+  });
+});
+
+function streamOf(...chunks: string[]) {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+}
+
+async function linesOf(path: string, body: unknown = {}, signal?: AbortSignal) {
+  const lines: string[] = [];
+  for await (const line of streamLines(path, body, signal)) lines.push(line);
+  return lines;
+}
+
+describe("streamLines", () => {
+  it("sends the token and the body as a POST and gives each line of the reply", async () => {
+    startSignedIn("a-token");
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () => new Response(streamOf('{"a":1}\n{"b":2}\n'), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(linesOf("/copilot/chat", { messages: [] })).resolves.toEqual(['{"a":1}', '{"b":2}']);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/copilot/chat");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ Authorization: "Bearer a-token", "Content-Type": "application/json" });
+    expect(init.body).toBe('{"messages":[]}');
+  });
+
+  it("gives a line as soon as it has arrived, before the reply has ended", async () => {
+    const encoder = new TextEncoder();
+    let finish = () => {};
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"first":true}\n'));
+        finish = () => controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(stream, { status: 200 }));
+    const lines = streamLines("/copilot/chat", {});
+    expect((await lines.next()).value).toBe('{"first":true}');
+    finish();
+    expect((await lines.next()).done).toBe(true);
+  });
+
+  it("joins a line split across two chunks, and a character split across two", async () => {
+    const bytes = new TextEncoder().encode('{"text":"café"}\n');
+    const cut = bytes.indexOf(0xc3) + 1;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, cut));
+        controller.enqueue(bytes.slice(cut));
+        controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(stream, { status: 200 }));
+    await expect(linesOf("/copilot/chat")).resolves.toEqual(['{"text":"café"}']);
+  });
+
+  it("gives a last line that has no newline, and skips blank lines", async () => {
+    vi.stubGlobal("fetch", async () => new Response(streamOf("one\n\n", "two"), { status: 200 }));
+    await expect(linesOf("/copilot/chat")).resolves.toEqual(["one", "two"]);
+  });
+
+  it("ends the session on a 401, as api() does", async () => {
+    startSignedIn();
+    vi.stubGlobal("fetch", async () => reply(401, { detail: "Sign in to use Accountable." }));
+    await expect(linesOf("/copilot/chat")).rejects.toMatchObject({ kind: "signed-out" });
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("says the connection was lost when the request can't be made", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(linesOf("/copilot/chat")).rejects.toMatchObject({ kind: "connection", message: CONNECTION_MESSAGE });
+    expect(isConnectionLost()).toBe(true);
+  });
+
+  it("stops with the abort when the signal is stopped", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      init.signal?.throwIfAborted();
+      throw new DOMException("Aborted", "AbortError");
+    });
+    controller.abort();
+    await expect(linesOf("/copilot/chat", {}, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(isConnectionLost()).toBe(false);
   });
 });

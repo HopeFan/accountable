@@ -63,7 +63,8 @@ lefthook.yml                      the git pre-commit hook
                                   from one start to the next
 shared/                           expected-revenue-cases.json, website-cases.json, settings-cases.json,
                                   totals-cases.json, accent-cases.json and document-layout-cases.json, read by both
-                                  unit test suites, and document-designs.json and document-fonts.json, which both
+                                  unit test suites, and copilot-problems.json, Z18's codes, words and OpenRouter's
+                                  replies for each, which both suites run the same cases from, and document-designs.json and document-fonts.json, which both
                                   sides draw quotes and invoices from: the designs' sizes, places, fonts and colors,
                                   each kind's own words, and the fonts' character widths
 scripts/
@@ -78,7 +79,9 @@ scripts/
   data.mjs                        npm run seed and npm run empty
   test-plan.mjs                   how npm test shares out the machine, and which ports each run's slot, its workers and the turns use
   test-runs.mjs                   lets the test runs on one computer share it: slots, the two turns to go and their queue, who's busy, and the speed tests' turn
-  test-servers.mjs                starts one backend and one Vite server for each Playwright worker
+  test-servers.mjs                starts one backend, one Vite server and one fake model for each Playwright worker
+  fake-model.mjs                  the fake OpenRouter the end-to-end tests point the backend at: it answers from a script a
+                                  test sets, and keeps what it was sent (Z19). Node built-ins only
   test-report.mjs                 turns what each test runner wrote into the summary that ends npm test
   agent-check-on-stop.mjs         the coding agent's hook that runs npm run check:quick when it finishes a turn
   agent-guard-env.mjs             the coding agent's hook that stops any edit to .env
@@ -87,7 +90,7 @@ scripts/
   agent-guard-playwright-folder.mjs   ui-check's hook that keeps the files it saves in .playwright-mcp/
   agent-hooks.mjs                 what those five hooks decide
   setup.test.mjs, start.test.mjs, test-plan.test.mjs, test-runs.test.mjs, test-report.test.mjs, agent-hooks.test.mjs,
-  vite-watch.test.mjs
+  fake-model.test.mjs, vite-watch.test.mjs
 backend/accountable/
   main.py                         app, trusted hosts, the sign-in check, JSON-only check, startup, the list of areas
                                   with each one's routes, messages, search kinds, holds and cash, and the built
@@ -221,6 +224,8 @@ backend/accountable/
                                   it reaches them only through their routes
     router.py                     GET /copilot/status, POST /copilot/chat, and a confirmation's confirm and cancel, with the
                                   events they stream
+    schemas.py                    the request models, its field messages and the status reply
+    problems.py                   Z18's codes and words, and how OpenRouter's error replies become them
     tools.py                      the tools: each one's name, its schema, the route and method it calls, how a read's reply is
                                   filtered and cut to 50 rows, and the sentence a change shows in a confirmation (Z6, Z7)
     loop.py                       the rounds: the model's reply, the reads it asked for, the changes held for a yes, the
@@ -230,6 +235,10 @@ backend/accountable/
     prompt.py                     the instructions the model gets, and how stored text is wrapped as untrusted data (Z14)
     api_calls.py                  calling the app's own routes in process with the request's token (Z12)
 backend/tests/
+  copilot_model.py                the scripted model the Copilot's three test files share: an httpx transport that answers
+                                  from a list of replies and keeps what it was sent (Z19)
+  test_copilot_model.py, test_copilot_tools.py, test_copilot.py   the model client and its problems, each tool against its
+                                  route, and the loop, the confirmations and the routes
   characterization/               what each quote's and invoice's PDF says, page by page, as the characterization
                                   tests in test_quote_invoice_pdfs.py read it back
 frontend/index.html               the page, with a short script that applies the saved theme before anything draws
@@ -358,8 +367,12 @@ frontend/src/
     conversation.ts               the conversation's state and how each event changes it, with no React in it
     CopilotPanel.tsx              the panel: the header, the conversation, the message box and the note under it
     CopilotButton.tsx             the top bar's button, which App.tsx hands to the shell
+    CopilotProvider.tsx           whether the panel is open, the conversation and the hook, for the button and the panel
+    useCopilot.ts                 sends a message or a Confirm, reads the stream line by line into the conversation, ends
+                                  it at sign-out, and reads everything again after `done`
     Steps.tsx, Confirmation.tsx   a step's row, and the card with Confirm and Cancel
-    test-copilot.ts               the tests' events and replies
+    Answer.tsx                    an answer as plain text, with its line breaks
+    test-copilot.ts               the tests' events and replies, and a stand-in for the Copilot's routes
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first

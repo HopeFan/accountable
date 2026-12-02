@@ -43,7 +43,18 @@ def names(path: Path, area: str) -> bool:
 
 
 def test_the_areas_are_found():
-    assert AREAS == ["aging", "bills", "books", "cashflow", "company", "crm", "invoices", "products", "quotes"]
+    assert AREAS == [
+        "aging",
+        "bills",
+        "books",
+        "cashflow",
+        "company",
+        "copilot",
+        "crm",
+        "invoices",
+        "products",
+        "quotes",
+    ]
 
 
 def imported_areas(source: str) -> set[tuple[str, str]]:
@@ -217,6 +228,17 @@ def test_the_cash_flow_imports_no_area_but_company():
         if area_of(path) == "cashflow":
             found |= {area for area, _ in imported_areas(path.read_text())} - {"cashflow"}
     assert found == {"company"}
+
+
+def test_the_copilot_imports_no_area_and_nothing_but_main_imports_it():
+    """It reaches every record through the app's routes, never through an area's tables, rules or schemas (Z12)."""
+    for path in sources():
+        if area_of(path) == "copilot":
+            assert {area for area, _ in imported_areas(path.read_text())} <= {"copilot"}, path
+    importers = {
+        path.relative_to(PACKAGE).as_posix() for path in sources() if area_of(path) is None and names(path, "copilot")
+    }
+    assert importers == {"main.py"}
 
 
 def test_quotes_routes_start_with_quotes_alone():

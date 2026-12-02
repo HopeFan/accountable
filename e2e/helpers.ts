@@ -451,3 +451,41 @@ export async function addIssuedInvoice(request: APIRequestContext, name: string,
   const invoice = await issueInvoice(request, draft.id, { lines: [{ product_id: product.id }] });
   return { ...linked, product, invoice };
 }
+
+// The fake model this worker's backend asks instead of OpenRouter (Z19). See scripts/fake-model.mjs.
+
+export type ModelReply =
+  | { text: string; delay_ms?: number }
+  | { tool_calls: { name: string; arguments: object | string }[]; delay_ms?: number }
+  | { status: number; body: unknown; delay_ms?: number };
+
+export type ModelRequest = {
+  authorization: string | null;
+  body: {
+    model: string;
+    messages: { role: string; content: string | null; tool_call_id?: string }[];
+    tools: unknown[];
+  };
+};
+
+const MODEL_URL = `http://127.0.0.1:${stack.modelPort}`;
+
+async function modelCall(path: string, init?: RequestInit) {
+  const reply = await fetch(`${MODEL_URL}${path}`, init);
+  if (!reply.ok) throw new Error(`The fake model's ${path} failed: ${reply.status}`);
+  return reply;
+}
+
+/** Sets what the fake model answers, one reply for each request in order. */
+export async function scriptModel(replies: ModelReply[]) {
+  await modelCall("/__script", { method: "POST", body: JSON.stringify({ replies }) });
+}
+
+/** What the backend has sent the fake model since the last reset. */
+export async function modelRequests(): Promise<ModelRequest[]> {
+  return (await modelCall("/__requests")).json();
+}
+
+export async function resetModel() {
+  await modelCall("/__reset", { method: "POST" });
+}

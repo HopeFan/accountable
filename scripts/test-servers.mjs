@@ -1,4 +1,4 @@
-// Starts one backend and one Vite server for each Playwright worker, all at once.
+// Starts one backend, one Vite server and one fake model for each Playwright worker, all at once.
 // Playwright's own webServer list starts them one after another, at about 1.4s each.
 
 import { mkdirSync } from "node:fs";
@@ -10,6 +10,7 @@ import { READY, stackFor } from "./test-plan.mjs";
 const WAIT_MS = 60_000;
 
 const vite = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
+const fakeModel = path.join(ROOT, "scripts", "fake-model.mjs");
 const workers = Number(process.env.ACCOUNTABLE_TEST_WORKERS);
 const slot = Number(process.env.ACCOUNTABLE_TEST_SLOT);
 const servers = [];
@@ -34,6 +35,12 @@ for (let index = 0; index < workers; index += 1) {
     ACCOUNTABLE_WEB_PORT: String(stack.webPort),
     ACCOUNTABLE_API_PORT: String(stack.apiPort),
   };
+  // The backend's key is a made-up one, and its model is the fake on this computer (Z19).
+  const backendEnv = {
+    ...env,
+    OPENROUTER_API_KEY: "test-key",
+    OPENROUTER_BASE_URL: `http://127.0.0.1:${stack.modelPort}`,
+  };
   const apiPort = String(stack.apiPort);
   const backend = [
     "run",
@@ -48,7 +55,11 @@ for (let index = 0; index < workers; index += 1) {
     "warning",
   ];
   servers.push(
-    { url: `http://127.0.0.1:${apiPort}/api/meta`, child: start("uv", backend, { env }) },
+    { url: `http://127.0.0.1:${apiPort}/api/meta`, child: start("uv", backend, { env: backendEnv }) },
+    {
+      url: `http://127.0.0.1:${stack.modelPort}/__requests`,
+      child: start(process.execPath, [fakeModel, String(stack.modelPort)], { env }),
+    },
     {
       url: `http://127.0.0.1:${stack.webPort}/`,
       child: start(process.execPath, [vite, "frontend", "--logLevel", "warn"], { env }),

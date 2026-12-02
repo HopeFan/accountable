@@ -157,3 +157,30 @@ export async function download(path: string, filename: string): Promise<void> {
   // Let go of the file once the click has handed it to the browser.
   setTimeout(() => URL.revokeObjectURL(address));
 }
+
+/**
+ * A POST whose reply is a stream of lines, such as the Copilot's events (Z4): each line of it as it arrives,
+ * read with the browser's own ReadableStream and TextDecoder. The token goes in a header and the 401 and
+ * connection handling are api()'s. Stopping the signal ends the stream with its AbortError.
+ */
+export async function* streamLines(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<string> {
+  const reply = await receive(path, { method: "POST", body, signal });
+  const reader = reply.body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder();
+  let pending = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) yield line;
+    }
+    pending += decoder.decode();
+    if (pending.trim()) yield pending;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}

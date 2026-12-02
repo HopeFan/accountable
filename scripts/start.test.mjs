@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ROOT, SHARED_SETTINGS } from "./setup.mjs";
-import { PORT, backendCommand, buildEnv, missingMessage, readSettings } from "./start.mjs";
+import { PORT, backendCommand, buildEnv, missingMessage, readCopilotSettings, readSettings } from "./start.mjs";
 
 const DATABASE_URL = "postgresql://postgres.project:database-password@pooler.supabase.example:5432/postgres";
 const SUPABASE_URL = "https://project.supabase.example";
@@ -101,5 +101,25 @@ describe("render.yaml", () => {
 
   it("checks health at the page, since every /api address needs a token", () => {
     expect(blueprint).toMatch(/^\s*healthCheckPath: \/$/m);
+  });
+});
+
+describe("readCopilotSettings", () => {
+  it("passes on the three settings that are set, from the shell first and the file otherwise", () => {
+    const text = envFile({ OPENROUTER_API_KEY: "file-key", OPENROUTER_MODEL: "file/model" });
+    const shell = { OPENROUTER_API_KEY: "shell-key", OPENROUTER_BASE_URL: "https://openrouter.example/v1" };
+    expect(readCopilotSettings(shell, text)).toEqual({
+      OPENROUTER_API_KEY: "shell-key",
+      OPENROUTER_MODEL: "file/model",
+      OPENROUTER_BASE_URL: "https://openrouter.example/v1",
+    });
+  });
+
+  it("gives nothing, and no complaint, when none is set", () => {
+    expect(readCopilotSettings({}, envFile(ALL))).toEqual({});
+  });
+
+  it("is not stopped by the shared settings being the only ones set", () => {
+    expect(readSettings({}, envFile(ALL)).missing).toEqual([]);
   });
 });

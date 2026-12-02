@@ -6,7 +6,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
-import { ROOT, SHARED_SETTINGS, localEnv, runSync, setup, start, stop, stopIfTaken, waitUntilReady } from "./setup.mjs";
+import {
+  COPILOT_SETTINGS,
+  ROOT,
+  SHARED_SETTINGS,
+  localEnv,
+  runSync,
+  setup,
+  start,
+  stop,
+  stopIfTaken,
+  waitUntilReady,
+} from "./setup.mjs";
 
 export const PORT = 8000;
 
@@ -22,6 +33,17 @@ export function readSettings(shell, envFileText = "") {
     if (value) settings[name] = value;
   }
   return { settings, missing: SHARED_SETTINGS.filter((name) => !settings[name]) };
+}
+
+/** The Copilot's settings that are set, from the shell or the settings file. None is needed, so none is reported missing. */
+export function readCopilotSettings(shell, envFileText = "") {
+  const fromFile = parseEnv(envFileText);
+  const settings = {};
+  for (const name of COPILOT_SETTINGS) {
+    const value = [shell[name], fromFile[name]].find((candidate) => candidate?.trim());
+    if (value) settings[name] = value;
+  }
+  return settings;
 }
 
 export function missingMessage(missing) {
@@ -61,9 +83,10 @@ export function backendCommand(host, port) {
 
 function settingsOrStop() {
   const envFile = path.join(ROOT, ".env");
-  const { settings, missing } = readSettings(process.env, existsSync(envFile) ? readFileSync(envFile, "utf8") : "");
+  const text = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
+  const { settings, missing } = readSettings(process.env, text);
   if (missing.length > 0) stop(missingMessage(missing));
-  return settings;
+  return { ...settings, ...readCopilotSettings(process.env, text) };
 }
 
 function build(settings) {

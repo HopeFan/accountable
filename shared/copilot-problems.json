@@ -1,0 +1,91 @@
+{
+  "messages": {
+    "no_key": "The Copilot isn't set up yet. Ask whoever runs Accountable to add an OpenRouter key.",
+    "key_refused": "OpenRouter didn't accept the key. Check the key the Copilot is set up with.",
+    "rate_minute": "OpenRouter's limit on requests a minute has been reached. Wait a minute and try again.",
+    "rate_day": "The free daily limit on OpenRouter has been used up. Try again tomorrow, or add credits to the OpenRouter account.",
+    "rate_unknown": "OpenRouter's request limit has been reached. Wait a minute and try again. A free key also has a daily limit.",
+    "no_credit": "The OpenRouter account has no credit for this model.",
+    "no_tools": "This model can't use the Copilot's tools. Try again, or ask for another model to be set.",
+    "unreachable": "Couldn't reach the model. Try again.",
+    "too_many_rounds": "That took too many steps. Try a narrower question.",
+    "busy": "The Copilot is still working on your last message.",
+    "expired": "That change has expired. Ask again."
+  },
+  "tryAgain": ["rate_minute", "rate_unknown", "no_tools", "unreachable", "too_many_rounds"],
+  "replies": [
+    {
+      "name": "key refused",
+      "status": 401,
+      "body": { "error": { "message": "No auth credentials found", "code": 401 } },
+      "code": "key_refused"
+    },
+    {
+      "name": "key forbidden",
+      "status": 403,
+      "body": { "error": { "message": "Key limit exceeded", "code": 403 } },
+      "code": "key_refused"
+    },
+    {
+      "name": "no credit",
+      "status": 402,
+      "body": {
+        "error": { "message": "Insufficient credits. Add more using https://openrouter.ai/credits", "code": 402 }
+      },
+      "code": "no_credit"
+    },
+    {
+      "name": "per minute",
+      "status": 429,
+      "body": {
+        "error": { "message": "Rate limit exceeded: free-models-per-min. Please retry shortly.", "code": 429 }
+      },
+      "code": "rate_minute"
+    },
+    {
+      "name": "per day",
+      "status": 429,
+      "body": {
+        "error": {
+          "message": "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day",
+          "code": 429
+        }
+      },
+      "code": "rate_day"
+    },
+    {
+      "name": "limit of an unknown kind",
+      "status": 429,
+      "body": { "error": { "message": "Provider returned error", "code": 429 } },
+      "code": "rate_unknown"
+    },
+    { "name": "limit with no body", "status": 429, "body": null, "code": "rate_unknown" },
+    {
+      "name": "no tool use",
+      "status": 404,
+      "body": {
+        "error": { "message": "No endpoints found that support tool use. Try disabling \"tools\".", "code": 404 }
+      },
+      "code": "no_tools"
+    },
+    {
+      "name": "no tool use, as a bad request",
+      "status": 400,
+      "body": { "error": { "message": "This model does not support tools", "code": 400 } },
+      "code": "no_tools"
+    },
+    {
+      "name": "server error",
+      "status": 500,
+      "body": { "error": { "message": "Internal Server Error", "code": 500 } },
+      "code": "unreachable"
+    },
+    { "name": "bad gateway", "status": 502, "body": null, "code": "unreachable" },
+    {
+      "name": "some other refusal",
+      "status": 400,
+      "body": { "error": { "message": "Something else", "code": 400 } },
+      "code": "unreachable"
+    }
+  ]
+}

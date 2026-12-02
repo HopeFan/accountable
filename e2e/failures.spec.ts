@@ -823,3 +823,42 @@ test.describe("pressing twice", () => {
     await expect(page.getByRole("dialog")).toHaveCount(1);
   });
 });
+
+test.describe("the Copilot's status", () => {
+  const opened = async (page: Page) => {
+    await page.goto("/");
+    await page.getByRole("banner").getByRole("button", { name: "Copilot" }).click();
+    return page.getByRole("region", { name: "Copilot" });
+  };
+
+  test("failing shows the can't-load message in the panel, and Try again brings it back (N6)", async ({
+    page,
+    expectConsoleError,
+  }) => {
+    expectConsoleError(/status of 500/);
+    const broken = await breakApi(page, "/api/copilot/status");
+    const panel = await opened(page);
+    await expect(panel.getByText("Couldn't load this.")).toBeVisible();
+    broken.on = false;
+    await panel.getByRole("button", { name: "Try again" }).click();
+    await expect(panel.getByText("openrouter/free")).toBeVisible();
+    await expect(panel.getByText("Couldn't load this.")).toHaveCount(0);
+  });
+
+  test("with no key says so as soon as it opens and turns the message box off (Z18)", async ({ page }) => {
+    await page.route(
+      (url) => url.pathname === "/api/copilot/status",
+      (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({ available: false, model: "openrouter/free", problem: "no_key" }),
+        }),
+    );
+    const panel = await opened(page);
+    await expect(
+      panel.getByText("The Copilot isn't set up yet. Ask whoever runs Accountable to add an OpenRouter key."),
+    ).toBeVisible();
+    await expect(panel.getByRole("textbox", { name: "Message the Copilot" })).toBeDisabled();
+    await expect(panel.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+});

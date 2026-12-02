@@ -9,7 +9,7 @@ Prefer popular, well-supported libraries to custom code, such as for the data ta
 
 Accountable runs two ways:
 
-- **The shared app** is the team's. Supabase provides sign-in, through Supabase Auth with an email and password, and the database, Postgres. It deploys to Render's free plan as one web service described by `render.yaml`, where FastAPI serves the built frontend and the API, and Render deploys `main` each time CI passes. Its settings are `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, in `.env` on your own computer and in Render's settings for the deployed app. The browser holds only the publishable key.
+- **The shared app** is the team's. Supabase provides sign-in, through Supabase Auth with an email and password, and the database, Postgres. It deploys to Render's free plan as one web service described by `render.yaml`, where FastAPI serves the built frontend and the API, and Render deploys `main` each time CI passes. Its settings are `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, in `.env` on your own computer and in Render's settings for the deployed app. The browser holds only the publishable key. The Copilot has three more settings, all optional: `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and `OPENROUTER_BASE_URL`, which the backend reads from its own environment and which decide neither which copy runs nor whether it starts.
 - **The local copy** runs on your own computer, with its data in a SQLite file, the sample data and made-up teammates to sign in as. It needs neither Supabase nor the internet, and nothing done in it reaches the team's data.
 
 Commands are npm scripts in a `package.json` at the repo root, with `frontend/` as an npm workspace, so they work the same on Mac, Linux and Windows:

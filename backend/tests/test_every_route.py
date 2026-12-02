@@ -40,7 +40,13 @@ LOCAL_SIGN_IN = [(method, path) for method, path in routes(app) if path.startswi
 ROUTES = [route for route in routes(app) if route not in LOCAL_SIGN_IN]
 WRITES = [(method, path) for method, path in ROUTES if method in ("POST", "PATCH")]
 # A route named by an account's key and not a record's id: it refuses a key that isn't one of the twelve with a 404.
-KEYED_ROUTES = [("GET", "/api/books/accounts/{key}/ledger")]
+LEDGER = ("GET", "/api/books/accounts/{key}/ledger")
+# The Copilot's confirmations are named by a text token, which no number can be, and an unknown one is `expired` with a 200.
+CONFIRMATIONS = [
+    ("POST", "/api/copilot/confirmations/{confirmation_id}/confirm"),
+    ("POST", "/api/copilot/confirmations/{confirmation_id}/cancel"),
+]
+KEYED_ROUTES = [LEDGER, *CONFIRMATIONS]
 RECORD_ROUTES = [(method, path) for method, path in ROUTES if "{" in path and (method, path) not in KEYED_ROUTES]
 READS = [(method, path) for method, path in ROUTES if method == "GET" and "{" not in path]
 TIMELINES = [path for method, path in ROUTES if path.endswith("/timeline")]
@@ -199,7 +205,7 @@ def test_the_routes_were_found():
         ("GET", "/api/books/profit-and-loss/entries"),
     ]:
         assert route in READS, route
-    assert KEYED_ROUTES[0] in ROUTES and KEYED_ROUTES[0] not in RECORD_ROUTES
+    assert all(route in ROUTES and route not in RECORD_ROUTES for route in KEYED_ROUTES)
     assert QUERY_TEXT == [
         ("GET", "/api/aged-balances/customers", "on"),
         ("GET", "/api/aged-balances/suppliers", "on"),
@@ -266,8 +272,21 @@ def test_an_id_that_cant_be_a_record_is_refused(client, method, path, value):
 
 @pytest.mark.parametrize("value", ["bank", "1", "Cash", "cash%00"])
 def test_a_key_that_is_not_an_account_is_simply_missing(client, value):
-    [(method, path)] = KEYED_ROUTES
+    method, path = LEDGER
     assert client.request(method, with_id(path, value)).status_code == 404
+
+
+@pytest.mark.parametrize("value", ["abc", "1", "x%20y", "0" * 40])
+def test_a_confirmation_that_is_not_there_has_expired_with_a_200(client, value):
+    confirm, cancel = CONFIRMATIONS
+    reply = client.request(confirm[0], with_id(confirm[1], value), json={})
+    assert reply.status_code == 200
+    assert json.loads(reply.text) == {
+        "type": "problem",
+        "code": "expired",
+        "text": "That change has expired. Ask again.",
+    }
+    assert client.request(cancel[0], with_id(cancel[1], value), json={}).json() == {"ok": True}
 
 
 @pytest.mark.parametrize("method, path", RECORD_ROUTES)

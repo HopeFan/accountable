@@ -40,3 +40,7 @@ services:
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
+      # The Copilot's OpenRouter key. Not needed to start: without it the app works and the Copilot says it isn't set up.
+      # OPENROUTER_MODEL and OPENROUTER_BASE_URL are optional too, and have defaults.
+      - key: OPENROUTER_API_KEY
+        sync: false

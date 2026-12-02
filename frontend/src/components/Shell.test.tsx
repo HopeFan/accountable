@@ -34,7 +34,13 @@ function openAt(path: string) {
         <Routes>
           <Route
             element={
-              <Shell sections={SECTIONS} search={<input aria-label="The search box" />} menuLinks={MENU_LINKS} />
+              <Shell
+                sections={SECTIONS}
+                search={<input aria-label="The search box" />}
+                copilotButton={<button type="button" aria-label="The Copilot button" />}
+                copilotPanel={<aside aria-label="The Copilot panel" />}
+                menuLinks={MENU_LINKS}
+              />
             }
           >
             <Route path="/" element={<p>The dashboard page</p>} />
@@ -89,6 +95,17 @@ describe("the top bar", () => {
     expect(screen.getByText("Oct 31, 2026").className).toContain("whitespace-nowrap");
   });
 
+  it("keeps the Copilot button 6px after the date and the panel it's given outside the bar", () => {
+    openAt("/");
+    const bar = within(screen.getByRole("banner"));
+    const date = bar.getByText("Oct 31, 2026");
+    const button = bar.getByRole("button", { name: "The Copilot button" });
+    expect(date.parentElement).toBe(button.parentElement);
+    expect(date.parentElement?.className).toContain("gap-1.5");
+    const panel = screen.getByRole("complementary", { name: "The Copilot panel" });
+    expect(screen.getByRole("banner").contains(panel)).toBe(false);
+  });
+
   it("marks the Dashboard as the section you're in on the Dashboard only", () => {
     openAt("/");
     expect(currentSections()).toEqual(["Dashboard"]);
@@ -107,7 +124,7 @@ describe("the top bar", () => {
   });
 
   it.each(["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products", "/deals/7", "/settings"])(
-    "has the search box after the sections, then the date and the menu button, at %s",
+    "has the search box after the sections, then the date, the Copilot button and the menu button, at %s",
     async (path) => {
       openAt(path);
       const bar = within(screen.getByRole("banner"));
@@ -116,11 +133,12 @@ describe("the top bar", () => {
         sections: bar.getByRole("navigation", { name: "Sections" }),
         search: bar.getByRole("textbox", { name: "The search box" }),
         date: bar.getByText("Oct 31, 2026"),
+        copilot: bar.getByRole("button", { name: "The Copilot button" }),
         menu: menuButton,
       };
-      expect(inPageOrder(parts)).toEqual(["sections", "search", "date", "menu"]);
+      expect(inPageOrder(parts)).toEqual(["sections", "search", "date", "copilot", "menu"]);
       expect(menuButton.nextElementSibling).toBeNull();
-      expect(bar.getAllByRole("button")).toEqual([menuButton]);
+      expect(bar.getAllByRole("button")).toEqual([parts.copilot, menuButton]);
     },
   );
 

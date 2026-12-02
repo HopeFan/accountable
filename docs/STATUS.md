@@ -1203,6 +1203,19 @@ After that, Render deploys `main` by itself each time CI passes on it, and never
 
 On the free plan, the app sleeps after 15 minutes without visits, and the next visit takes about a minute to wake it. Supabase pauses a free project after a week without use, and restoring it in Supabase's dashboard brings it back with its data.
 
+### The Copilot
+
+The Copilot is a panel opened from the round sparkles button in the top bar, where you ask a question or ask for a change in plain English. It looks things up in Accountable, shows each step it takes, and asks you before it changes anything. It needs the internet and a key from OpenRouter, a service that runs the AI model. Everything else in Accountable works without one.
+
+1. Make an account at <https://openrouter.ai> and create a key under Keys. It starts `sk-or-`. A free key works, with limits: a number of requests a minute and a number a day, which OpenRouter lists on its site. Adding a little credit to the account raises the daily one.
+2. **On your own computer:** add a line `OPENROUTER_API_KEY=` followed by the key to the settings file in this folder, the same one that holds `DATABASE_URL` for the shared app. `npm run dev` and `npm start` both read it. You can also put it in your terminal's environment instead. Nobody else sees it, and it's never sent to the browser or written to a log or the repository.
+3. **For the shared app:** in Render's dashboard, open the service, then Environment, and add `OPENROUTER_API_KEY`. `render.yaml` already names it, and never has its value.
+4. **Optional:** `OPENROUTER_MODEL` chooses the model. Without it, Accountable uses `openrouter/free`, OpenRouter's pick from its free models, which can change, and some of those can't use the Copilot's tools. If the panel says the model can't use the tools, set a model that can. `OPENROUTER_BASE_URL` is for the tests, and `npm run dev` ignores it.
+
+What it sends: what you type, and the records it looks up to answer, go to OpenRouter and the company that runs the model, which on the free models may keep them and use them for training. The panel says so under its message box. Nothing else leaves Accountable, and the questions are never saved: closing the page ends the conversation. A change it asks you to confirm waits 30 minutes in the backend's memory, and a restart loses it, which on Render's free plan includes waking up from sleep.
+
+The tests never use a real key: `npm run dev` is the one command that reads it, and `npm test`, `npm run check` and `npm run e2e` leave it out and use a fake model on this computer.
+
 ### Not yet proven
 
 Accountable has only been used on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet, or tried Windows at all. Safari and Firefox may work, but only Chrome is checked.
@@ -1233,3 +1246,23 @@ The books are now visible. Every invoice, payment and bill shows an Accounting p
 - The Journal's default order within one day is the newest posted first (J17: a reversal above the entry it cancels), not oldest as before. `test_books_reads.py` changed to match. The spec's `backend.md` entry for `/books/entries` now says so.
 - `GET /books/entries` also accepts `kind=bill_payment`, and each ledger line carries its `kind` and `event`, and the reply the date of the newest line, as the spec lists.
 - `test_every_route.py` treats the ledger's `{key}` as an account key (404 when unknown), not a record id.
+
+## Copilot: build
+
+Built on the `copilot` branch, following `docs/changes/copilot/plan.md`. The Copilot panel is in the top bar on every screen: it answers questions by calling Accountable's own routes as the signed-in person, shows each tool it uses as a step, and holds every change for a Confirm that the backend builds from the calls themselves.
+
+- **Backend.** A new `copilot/` area with `tools.py` (the two tables of tools, argument checks, the filters and the cut to 50 rows), `loop.py` (the rounds, and `apply`, the one place a change is made), `confirmations.py` (waiting confirmations and who is being worked for), `model.py` and `problems.py` (OpenRouter's client, and its errors as Z18's problems), `prompt.py`, `api_calls.py` (the app's own routes in process, with the request's token), `schemas.py` and `router.py`. `settings.py` has the three optional settings, and `make_app` puts them and a confirmation store on `app.state`. `httpx` moved from the test group to the dependencies, and `uv.lock` gained no package and changed no version.
+- **Frontend.** A new `copilot/` area: the conversation as a plain value (`conversation.ts`), the hook that reads the stream (`useCopilot.ts`), the provider, the button, the panel, steps, the confirmation card and answers as plain text. `lib/api.ts` has `streamLines()`. The search box is 150px wide, to make room for the button.
+- **Scripts and tests' setup.** `scripts/fake-model.mjs` is a fake OpenRouter that each Playwright worker's backend asks, on a new `modelPort`. `localEnv()` leaves out the three settings, and `npm run dev` reads the key and model from the settings file or the shell. pytest refuses to start with a key set.
+- **Tests.** `test_copilot_model.py`, `test_copilot_tools.py`, `test_copilot.py`, the frontend tests beside each file, `scripts/fake-model.test.mjs` and `e2e/copilot.spec.ts`, with changes to the layout, every-route, settings, shell, app, quality, menu, failures and start tests.
+
+### Where the build departed from the plan
+
+- Events carry a `type`, and a step also has a `kind` (read or change), so the panel can draw a search or a pencil. `done` has an `ok` that is false when a route refused one change. `backend.md` says so.
+- A change the model asks for is shown as a step too, ending "Ready to confirm", and in a Confirm's stream each change is a step.
+- `create_deal` requires a close date, because the deals route does, and can start a deal only in an open stage.
+- There is no `fakeModel` fixture in `e2e/fixtures.ts`: an empty fixture argument breaks a lint rule, so `e2e/copilot.spec.ts` resets the model in its own hooks and uses the helpers in `e2e/helpers.ts`.
+- The router doesn't catch an unplanned failure in a stream: the lint rules ban catching a bare `Exception`, and the panel already says "Couldn't reach the model" for a stream that ends with no final event, which a test covers.
+- `e2e/start.spec.ts` can't run `npm start`, which needs Supabase, so it runs `npm run dev` with and without the Copilot's settings. `e2e/failures.spec.ts` has the missing-key message, because the test servers always have a key.
+- The headless browser hides scrollbars, so the top bar's "with a 15px scrollbar" check starts a browser of its own that doesn't.
+- Not done: the by-hand try with a real key. It spends the owner's OpenRouter requests and needs their key, so it's left for the owner, as the plan says: the three example questions and one move, on a temporary database. What `openrouter/free` does with the tools is therefore not yet known.

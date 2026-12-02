@@ -38,13 +38,16 @@ NOW = datetime(2026, 10, 31, 15, 0, 0)
 # The shared app's settings. Any one of them would point the tests, the ones that wipe
 # tables included, at the team's data, or stop the backend for want of the others (C9).
 SHARED_APP_SETTINGS = ("DATABASE_URL", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")
+# A real key would let a test call a real model (Z19).
+REFUSED_SETTINGS = (*SHARED_APP_SETTINGS, "OPENROUTER_API_KEY")
 
 
 def _check_database_path() -> None:
-    shared = [name for name in SHARED_APP_SETTINGS if os.environ.get(name, "").strip()]
+    shared = [name for name in REFUSED_SETTINGS if os.environ.get(name, "").strip()]
     if shared:
         pytest.exit(
-            f"Refusing to run with {', '.join(shared)} set: the tests must never reach the shared app's data. "
+            f"Refusing to run with {', '.join(shared)} set: the tests must never reach the shared app's data "
+            "or a real model. "
             "Run them with npm test, which leaves the shared app's settings out.",
             returncode=2,
         )
@@ -59,10 +62,12 @@ _check_database_path()
 
 from accountable import auth, db, settings, users
 from accountable.bills.tables import bill_number_key, bills
+from accountable.copilot.confirmations import Busy, ConfirmationStore
 from accountable.crm import rules
 from accountable.crm.tables import activities, contacts, deals, organizations
 from accountable.invoices.tables import invoices, payments
 from accountable.products.tables import name_key, products
+from copilot_model import KEY, ScriptedModel
 
 LOCAL = "http://localhost"
 # Where a request from this computer comes from. The local copy's sign-in accepts no
@@ -536,3 +541,30 @@ def billing(api, make) -> Billing:
 def open_deal(billing, make) -> int:
     """A deal in Proposal for Harbor & Pine, with Sam Carter as its main contact, which can take quotes."""
     return make.deal("Renewal", stage="proposal", organization_id=billing.organization, main_contact_id=billing.contact)
+
+
+# The Copilot, with a model that answers from a script (Z19)
+
+
+@pytest.fixture
+def scripted_model() -> Iterator[Callable[..., ScriptedModel]]:
+    """Gives an app a key and a model of its own, which answers each request with the next of the replies it
+    is given. Everything else the Copilot does is real. Whatever it changed is put back as the test ends."""
+    given: list[FastAPI] = []
+    was: dict[int, tuple[Any, Any, Any, Any]] = {}
+
+    def script(app: FastAPI, *replies: Any) -> ScriptedModel:
+        state = app.state
+        if id(app) not in was:
+            was[id(app)] = (state.copilot, state.model_transport, state.confirmations, state.busy)
+            given.append(app)
+        model = ScriptedModel(*replies)
+        state.copilot = settings.Copilot(api_key=KEY)
+        state.model_transport = model.transport
+        state.confirmations = ConfirmationStore()
+        state.busy = Busy()
+        return model
+
+    yield script
+    for app in given:
+        app.state.copilot, app.state.model_transport, app.state.confirmations, app.state.busy = was[id(app)]

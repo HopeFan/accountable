@@ -74,7 +74,7 @@ function appCode() {
 
 describe("the layout rules", () => {
   it("find every area", () => {
-    expect(AREAS).toEqual(["aging", "bills", "books", "cashflow", "crm", "invoices", "products", "quotes"]);
+    expect(AREAS).toEqual(["aging", "bills", "books", "cashflow", "copilot", "crm", "invoices", "products", "quotes"]);
   });
 
   it("read where each import leads", () => {
@@ -166,6 +166,28 @@ describe("the cash flow", () => {
       .flatMap((file) => imported(file).map((target) => ({ file, target })));
     expect(importing.some(({ target }) => target.startsWith("cashflow/"))).toBe(true); // Looking in the right place.
     expect(importing.filter(({ target }) => ![undefined, "cashflow"].includes(areaOf(target)))).toEqual([]);
+  });
+});
+
+describe("the Copilot", () => {
+  it("is an area that imports no other, and only App.tsx names it", () => {
+    const own = appCode().filter((file) => areaOf(file) === "copilot");
+    expect(own).toContain("copilot/CopilotPanel.tsx"); // The check is looking in the right place.
+    const importing = own.flatMap((file) => imported(file));
+    expect(importing.filter((target) => ![undefined, "copilot"].includes(areaOf(target)))).toEqual([]);
+    const naming = appCode()
+      .filter((file) => areaOf(file) !== "copilot")
+      .filter((file) => imported(file).some((target) => areaOf(target) === "copilot"));
+    expect(naming).toEqual(["App.tsx"]);
+  });
+
+  it("reads only its own routes", () => {
+    const reads = appCode()
+      .filter((file) => areaOf(file) === "copilot")
+      .flatMap((file) => [...readFileSync(path.join(SOURCE, file), "utf8").matchAll(/["`](\/[a-z-]+)[/"`]/g)])
+      .map(([, route]) => route);
+    expect(reads.length).toBeGreaterThan(0); // Looking in the right place.
+    expect(new Set(reads)).toEqual(new Set(["/copilot"]));
   });
 });
 

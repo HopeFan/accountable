@@ -1,8 +1,9 @@
 // npm run dev: setup, port check, both servers, then the address.
 
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { ROOT, localEnv, setup, start, stopIfTaken, waitUntilReady } from "./setup.mjs";
+import { ROOT, copilotSettings, localEnv, setup, start, stopIfTaken, waitUntilReady } from "./setup.mjs";
 
 const webPort = Number(process.env.ACCOUNTABLE_WEB_PORT ?? 5173);
 const apiPort = Number(process.env.ACCOUNTABLE_API_PORT ?? 8765);
@@ -11,6 +12,10 @@ const READY_TIMEOUT_MS = 60_000;
 setup();
 await stopIfTaken(webPort);
 await stopIfTaken(apiPort);
+
+// The one thing dev reads from the settings file: the Copilot's key and model, so it works in the local copy (C9, C12).
+const settingsFile = path.join(ROOT, ".env");
+const copilot = copilotSettings(process.env, existsSync(settingsFile) ? readFileSync(settingsFile, "utf8") : "");
 
 const node = JSON.stringify(process.execPath);
 const concurrently = path.join(ROOT, "node_modules", "concurrently", "dist", "bin", "index.js");
@@ -31,7 +36,7 @@ const servers = start(
     `${exec}uv run --no-sync uvicorn accountable.main:app --host 127.0.0.1 --port ${apiPort} --log-level warning`,
     `${exec}${node} ${vite} ${frontend} --logLevel warn`,
   ],
-  { env: { ...localEnv(), ACCOUNTABLE_WEB_PORT: String(webPort), ACCOUNTABLE_API_PORT: String(apiPort) } },
+  { env: { ...localEnv(), ...copilot, ACCOUNTABLE_WEB_PORT: String(webPort), ACCOUNTABLE_API_PORT: String(apiPort) } },
 );
 
 let running = true;

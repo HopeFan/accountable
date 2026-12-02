@@ -132,6 +132,49 @@ test.describe("a copy of the app of its own", () => {
     }
   });
 
+  test("it passes the Copilot's key and model on from the shell, and the base URL not at all (C9, C12)", async ({
+    page,
+  }) => {
+    const folder = makeCopyFolder();
+    const copy = await startCopy(folder.database, {
+      OPENROUTER_API_KEY: "a-key-for-this-test",
+      OPENROUTER_MODEL: "vendor/chosen-model:free",
+      // Only the tests and npm start take a base URL, so this one must not reach the backend, or it would refuse to start.
+      OPENROUTER_BASE_URL: "http://not-this-computer.example",
+    });
+    try {
+      await page.goto(COPY_URL);
+      await chooseTeammate(page, "Alex Rivera");
+      await page.getByRole("banner").getByRole("button", { name: "Copilot" }).click();
+      const panel = page.getByRole("region", { name: "Copilot" });
+      await expect(panel.getByText("vendor/chosen-model:free")).toBeVisible();
+      await expect(panel.getByRole("textbox", { name: "Message the Copilot" })).toBeEnabled();
+    } finally {
+      await copy.stop();
+      folder.remove();
+    }
+  });
+
+  test("it starts and works with none of the Copilot's settings, which only its panel notices", async ({ page }) => {
+    const folder = makeCopyFolder();
+    const copy = await startCopy(folder.database);
+    try {
+      await page.goto(COPY_URL);
+      await chooseTeammate(page, "Alex Rivera");
+      await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+      await page.getByRole("banner").getByRole("button", { name: "Copilot" }).click();
+      const panel = page.getByRole("region", { name: "Copilot" });
+      // This computer's own settings file may hold a key, which dev reads, so either state is right.
+      await expect(panel.getByText(/isn't set up yet|openrouter\/free|\//).first()).toBeVisible();
+      await expect(
+        panel.getByText("Your questions and the records the Copilot reads are sent to OpenRouter"),
+      ).toBeVisible();
+    } finally {
+      await copy.stop();
+      folder.remove();
+    }
+  });
+
   test("after a restart with every network route and the shared app's settings pointed at a dead port, the browser is still signed in and nothing loads from outside", async ({
     page,
   }) => {

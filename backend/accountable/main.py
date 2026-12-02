@@ -37,6 +37,9 @@ from accountable.cashflow import schemas as cashflow_schemas
 from accountable.company import router as company_settings
 from accountable.company import schemas as company_schemas
 from accountable.company.documents import Numbered
+from accountable.copilot import router as copilot_router
+from accountable.copilot import schemas as copilot_schemas
+from accountable.copilot.confirmations import Busy, ConfirmationStore
 from accountable.crm import cash as crm_cash
 from accountable.crm import schemas as crm_schemas
 from accountable.crm import search as crm_search
@@ -127,6 +130,8 @@ AREAS = [
     Area(routers=[books_router.router], messages=books_schemas.FIELD_MESSAGES),
     # Aged balances keep no records and read the invoices and bills. They hold nothing, and give no search kinds or cash.
     Area(routers=[aging_router.router], messages=aging_schemas.FIELD_MESSAGES),
+    # The Copilot keeps no tables and calls the other areas' routes, as the browser does (Z12). It has no search kinds, holds or cash.
+    Area(routers=[copilot_router.router], messages=copilot_schemas.FIELD_MESSAGES),
 ]
 
 
@@ -140,15 +145,27 @@ _MESSAGES = {start: area.messages for area in AREAS for start in area.route_star
 
 
 def make_app(
-    shared: settings.Shared | None, *, keys: jwt.PyJWKClient | None = None, frontend: Path = FRONTEND
+    shared: settings.Shared | None,
+    *,
+    keys: jwt.PyJWKClient | None = None,
+    frontend: Path = FRONTEND,
+    copilot: settings.Copilot | None = None,
 ) -> FastAPI:
-    """The local copy with no settings, or the shared app, serving the built frontend as well as the API."""
+    """The local copy with no settings, or the shared app, serving the built frontend as well as the API.
+
+    The Copilot's settings come from the environment unless given, and a base URL that could send the key
+    in the clear stops the app starting (Z15)."""
     app = FastAPI(title="Accountable", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan(shared))
     app.state.sign_in = auth.LocalSignIn() if shared is None else auth.SupabaseSignIn(shared, keys)
     app.state.holds = [hold for area in AREAS for hold in area.holds]
     app.state.cash = [area.cash for area in AREAS if area.cash is not None]
     app.state.numbered = [numbered for area in AREAS for numbered in area.numbered]
     app.state.labels = {kind: names for area in AREAS for kind, names in area.labels.items()}
+    app.state.copilot = copilot or settings.load_copilot()
+    # What the Copilot needs that a test replaces: an httpx transport in place of OpenRouter's, and the waiting confirmations.
+    app.state.model_transport = None
+    app.state.confirmations = ConfirmationStore()
+    app.state.busy = Busy()
 
     # Each middleware added goes outside the ones before it, so a request meets these
     # in the opposite order: the host, then the token, then the body's size, then its

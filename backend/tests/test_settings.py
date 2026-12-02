@@ -88,3 +88,65 @@ def test_an_address_that_isnt_postgres_stops_without_repeating_it(environment, a
         settings.load()
     assert "DATABASE_URL" in str(stopped.value)
     assert "secret-password" not in str(stopped.value)
+
+
+COPILOT_NAMES = ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL")
+
+
+@pytest.fixture
+def copilot_environment(monkeypatch):
+    for name in COPILOT_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    return monkeypatch
+
+
+def test_the_copilot_has_defaults_and_no_key(copilot_environment):
+    copilot = settings.load_copilot()
+    assert copilot.api_key is None
+    assert copilot.model == "openrouter/free"
+    assert copilot.base_url == "https://openrouter.ai/api/v1"
+
+
+def test_the_copilot_reads_its_three_settings(copilot_environment):
+    copilot_environment.setenv("OPENROUTER_API_KEY", " sk-or-abc ")
+    copilot_environment.setenv("OPENROUTER_MODEL", "vendor/some-model:free")
+    copilot_environment.setenv("OPENROUTER_BASE_URL", "https://example.com/api/")
+    copilot = settings.load_copilot()
+    assert (copilot.api_key, copilot.model, copilot.base_url) == (
+        "sk-or-abc",
+        "vendor/some-model:free",
+        "https://example.com/api",
+    )
+
+
+def test_blank_copilot_settings_count_as_missing(copilot_environment):
+    for name in COPILOT_NAMES:
+        copilot_environment.setenv(name, "  ")
+    assert settings.load_copilot() == settings.Copilot()
+
+
+def test_the_key_stays_out_of_the_printout(copilot_environment):
+    copilot_environment.setenv("OPENROUTER_API_KEY", "sk-or-secret")
+    assert "sk-or-secret" not in repr(settings.load_copilot())
+
+
+@pytest.mark.parametrize("address", ["http://127.0.0.1:9000", "http://localhost:9000/v1", "http://[::1]:9000"])
+def test_an_address_on_this_computer_may_be_plain_http(copilot_environment, address):
+    copilot_environment.setenv("OPENROUTER_BASE_URL", address)
+    assert settings.load_copilot().base_url == address
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["http://openrouter.ai/api/v1", "http://127.0.0.1.evil.com", "ftp://localhost", "openrouter.ai", "https://"],
+)
+def test_any_other_address_stops_the_backend_naming_the_setting(copilot_environment, address):
+    copilot_environment.setenv("OPENROUTER_BASE_URL", address)
+    with pytest.raises(settings.SettingsError, match="OPENROUTER_BASE_URL") as stopped:
+        settings.load_copilot()
+    assert address not in str(stopped.value)
+
+
+def test_the_copilot_settings_do_not_change_which_copy_runs(copilot_environment, environment):
+    copilot_environment.setenv("OPENROUTER_API_KEY", "sk-or-abc")
+    assert settings.load() is None
