@@ -2,18 +2,22 @@
 
 The tools call the app's own routes for real, in process, on a fresh database, in both copies."""
 
+import asyncio
 import json
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from accountable import db
-from accountable.copilot import problems
+from accountable.copilot import problems, router
 from accountable.copilot.confirmations import LIFE_SECONDS, ConfirmationStore
+from accountable.copilot.loop import Turn
 from accountable.crm.tables import organizations as organizations_table
 from accountable.users import TEAMMATES
 from conftest import TODAY
 from copilot_model import KEY, calls, refusal, text
+from fastapi import Request
 from sqlalchemy import delete
 
 CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "copilot-problems.json").read_text())
@@ -493,6 +497,22 @@ def test_a_second_message_from_the_same_person_while_one_runs_is_busy_and_anothe
     assert events(say(api, "Now")) == [{"type": "answer", "text": "Hello."}]
 
 
+def test_a_person_is_free_again_after_the_browser_gives_up_on_a_message_part_way(local):
+    api, script = local
+    script(text("Never read."), text("Back."))
+    request = cast("Request", SimpleNamespace(app=api.app, headers={"authorization": api.headers["Authorization"]}))
+    me = TEAMMATES[0].id
+
+    async def abandon():
+        stream = router._chat_events(request, me, TODAY, [Turn("user", "Hello")])
+        await anext(stream)
+        assert not api.app.state.busy.begin(me)
+        await stream.aclose()
+
+    asyncio.run(abandon())
+    assert events(say(api, "Again")) == [{"type": "answer", "text": "Back."}]
+
+
 def test_a_person_is_free_again_after_a_message_that_failed(local):
     api, script = local
     script(refusal(500, None), text("Back."))
@@ -621,3 +641,15 @@ def test_each_teammate_acts_as_themselves(local, make, sign_in_as):
     for teammate in TEAMMATES[:2]:
         record = api.get(f"/api/organizations/{made[f'By {teammate.name}']['id']}").json()
         assert record["created_by"]["id"] == teammate.id
+
+
+def test_the_instructions_ask_for_plain_text_because_the_panel_shows_markdown_as_symbols(local):
+    api, script = local
+    model = script(text("Fine."))
+    events(say(api, "Hello"))
+    # What the model is told is all a test can see: it names each symbol it must not use, in the one system message.
+    system = model.sent()["messages"][0]["content"]
+    [rule] = [line for line in system.splitlines() if "Never use" in line]
+    for symbol in ("asterisks", "underscores", "pound signs", "backticks", "tables", "pipes", "links"):
+        assert symbol in rule, symbol
+    assert "leave their ids out" in system

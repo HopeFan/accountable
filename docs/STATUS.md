@@ -1265,4 +1265,13 @@ Built on the `copilot` branch, following `docs/changes/copilot/plan.md`. The Cop
 - The router doesn't catch an unplanned failure in a stream: the lint rules ban catching a bare `Exception`, and the panel already says "Couldn't reach the model" for a stream that ends with no final event, which a test covers.
 - `e2e/start.spec.ts` can't run `npm start`, which needs Supabase, so it runs `npm run dev` with and without the Copilot's settings. `e2e/failures.spec.ts` has the missing-key message, because the test servers always have a key.
 - The headless browser hides scrollbars, so the top bar's "with a 15px scrollbar" check starts a browser of its own that doesn't.
-- Not done: the by-hand try with a real key. It spends the owner's OpenRouter requests and needs their key, so it's left for the owner, as the plan says: the three example questions and one move, on a temporary database. What `openrouter/free` does with the tools is therefore not yet known.
+- The by-hand try with a real key was done by the owner in `npm run dev`. `openrouter/free` used the tools well: asked for late deals, it found the five, with the right values and days late, and listed what else could be asked. It ignored the one-line "no Markdown" rule and wrote `**bold**` and a pipe table, which the panel shows as plain text, as Z5 says. The instructions in `prompt.py` now say why, and what to write instead, one short line for each record. A model can still ignore them, so whether it now obeys needs another try. The move and the two limits haven't been tried with a real key.
+
+### Copilot: fixes after the review
+
+- A step's detail reads in plain words (`closing from Dec 1 to Dec 31`, `number 5`), and a confirmation shows every value in full, not cut at 60 characters (Z4, Z9).
+- The next request tells the model a confirmation was cancelled or expired, not that it is waiting. Confirm and Cancel move focus to the message box. A Confirm lost part way says some changes may have been made, with no Try again.
+- The fake model can hold a reply until `POST /__release`, so the sign-out test no longer sleeps. The contrast sweep in `e2e/menu.spec.ts` opens the panel empty, with a problem, and with a failed step and a confirmation card.
+- New tests: every list cut to 50, a stalled call after 60 seconds, a person freed after an abandoned message, the history for each outcome, and the lost Confirm. The Send button's off look, and the new behaviours, are in `docs/specs/copilot.md`; `testing.md` and `architecture.md` follow.
+- `package-lock.json` is back as it was at the start of the branch: the earlier `npm install` had moved `typescript-eslint` and others without being asked. The `backend.md` routes table is whole again.
+- Not done: `update_activity` with only an id, `add_activity` with no deal or contact, and the other nits from the review.

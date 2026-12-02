@@ -1,12 +1,13 @@
 import asyncio
 import json
 import logging
+import time
 from pathlib import Path
 
 import httpx
 import pytest
 from accountable import settings
-from accountable.copilot import problems
+from accountable.copilot import model, problems
 from accountable.copilot.model import Model
 from copilot_model import KEY, ScriptedModel, calls, refusal, text
 
@@ -80,6 +81,21 @@ def test_each_error_reply_is_the_problem_it_says(case):
 )
 def test_a_connection_failure_or_a_timeout_is_unreachable(failure):
     assert problem_of(ScriptedModel(failure)) == "unreachable"
+
+
+def test_a_call_waits_60_seconds_and_a_stalled_one_ends_as_unreachable(monkeypatch):
+    assert model.WAIT_SECONDS == 60
+
+    async def stalls(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, json=text("Too late."))
+
+    monkeypatch.setattr(model, "WAIT_SECONDS", 0.05)
+    started = time.monotonic()
+    with pytest.raises(problems.Problem) as stopped:
+        asyncio.run(Model(SETTINGS, httpx.MockTransport(stalls)).complete(MESSAGES, TOOLS))
+    assert stopped.value.code == "unreachable"
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.parametrize("reply", [{}, {"choices": []}, {"choices": [{}]}, "text", None])

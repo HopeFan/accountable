@@ -6,7 +6,7 @@ of a conversation or a tool's result is written to a log or to disk.
 """
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
@@ -61,7 +61,7 @@ async def _lines(events: AsyncIterator[Event]) -> AsyncIterator[bytes]:
         yield (json.dumps(event, ensure_ascii=False) + "\n").encode()
 
 
-async def _chat_events(request: Request, user_id: str, today, turns: list[Turn]) -> AsyncIterator[Event]:
+async def _chat_events(request: Request, user_id: str, today, turns: list[Turn]) -> AsyncGenerator[Event, None]:
     app = request.app
     copilot = app.state.copilot
     if not copilot.api_key:

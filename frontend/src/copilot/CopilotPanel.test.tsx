@@ -221,6 +221,15 @@ describe("the message box", () => {
     await waitFor(() => expect(send().disabled).toBe(false));
   });
 
+  it("drops Send's Sea Green while it is off, so it never looks ready", async () => {
+    show();
+    await open();
+    expect(send().className).not.toContain("btn-primary");
+    expect(send().className).toContain("btn-secondary");
+    await user().type(box(), "Hello");
+    expect(send().className).toContain("btn-primary");
+  });
+
   it("takes at most 2,000 characters", async () => {
     show();
     await open();

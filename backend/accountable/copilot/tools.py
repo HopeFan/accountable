@@ -267,14 +267,10 @@ def _bills(row: dict[str, Any], arguments: Arguments, today: date) -> bool:
 # The sentences of the changes
 
 
-def _short(value: object) -> str:
-    text = str(value)
-    return text if len(text) <= 60 else f"{text[:57]}..."
-
-
 def _what_changes(arguments: Arguments, *skip: str) -> str:
+    """The changed fields in full: the confirmation is what will be written (Z9), so no value is cut short."""
     return ", ".join(
-        f"{name.replace('_', ' ')} to {_short(value) if value is not None else 'blank'}"
+        f"{name.replace('_', ' ')} to {value if value is not None else 'blank'}"
         for name, value in arguments.items()
         if name not in skip
     )
@@ -340,7 +336,7 @@ def _add_activity(arguments: Arguments, looked: Looked) -> tuple[str, str]:
         about = f" on {looked['deal_id']['name']}"
     elif "contact_id" in looked:
         about = f" on {looked['contact_id']['name']}"
-    return f"Add a {kind}{about}: {_short(arguments['description'])}", f"The {kind} was added{about}."
+    return f"Add a {kind}{about}: {arguments['description']}", f"The {kind} was added{about}."
 
 
 def _edit_activity(arguments: Arguments, looked: Looked) -> tuple[str, str]:

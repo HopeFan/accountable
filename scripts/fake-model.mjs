@@ -9,7 +9,9 @@
 //   { text }                          the model answers
 //   { tool_calls: [{ name, arguments }] }   the model asks for tools, arguments as an object or as text
 //   { status, body }                  OpenRouter refuses, as with a 429
-// and any of them may have delay_ms, which holds the reply back that long.
+// and any of them may have delay_ms, which holds the reply back that long, or hold: true, which holds it
+// until POST /__release (or a reset), so a test can send it at the moment it chooses. /__release answers once
+// the held replies have been sent.
 
 import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
@@ -41,14 +43,22 @@ function send(response, status, body) {
 export function createFakeModel() {
   let script = [];
   let requests = [];
+  let held = [];
 
   async function answer(request, response) {
     requests.push({ authorization: request.headers.authorization ?? null, body: await readBody(request) });
     const reply = script.shift();
     if (!reply) return send(response, 500, { error: { message: "The script ran out." } });
     if (reply.delay_ms) await new Promise((resolve) => setTimeout(resolve, reply.delay_ms));
+    if (reply.hold) await new Promise((resolve) => held.push(resolve));
+    // A reply held while its caller has gone has nowhere to go, and is dropped.
+    if (response.destroyed) return;
     if (reply.status) return send(response, reply.status, reply.body ?? null);
     return send(response, 200, chatReply(reply));
+  }
+
+  function release() {
+    for (const resolve of held.splice(0)) resolve();
   }
 
   return createServer(async (request, response) => {
@@ -60,9 +70,15 @@ export function createFakeModel() {
         return send(response, 200, { ok: true });
       }
       if (request.method === "GET" && pathname === "/__requests") return send(response, 200, requests);
+      if (request.method === "POST" && pathname === "/__release") {
+        release();
+        await new Promise((resolve) => setImmediate(resolve));
+        return send(response, 200, { ok: true });
+      }
       if (request.method === "POST" && pathname === "/__reset") {
         script = [];
         requests = [];
+        release();
         return send(response, 200, { ok: true });
       }
       return send(response, 404, { error: { message: "Not found." } });

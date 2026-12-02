@@ -17,6 +17,8 @@ import {
 import { parseEvent } from "./queries";
 
 const CHAT = "/copilot/chat";
+const LOST_CONFIRM =
+  "The connection was lost while the changes were being made. Some may have been made, and what's on screen is up to date. Check it before confirming again.";
 
 /** What to say about a request that failed before the backend could answer in events. */
 function failureWords(error: unknown): string | undefined {
@@ -43,7 +45,7 @@ export function useCopilot() {
   }
 
   /** Reads one stream to its end, so the conversation says what happened, whatever happened. */
-  async function run(path: string, body: unknown, whenLost: () => void = () => undefined) {
+  async function run(path: string, body: unknown, lost?: { text: string; then: () => void }) {
     const own = new AbortController();
     running.current = own;
     let finished = false;
@@ -57,13 +59,17 @@ export function useCopilot() {
       }
     } catch (error) {
       if (own.signal.aborted) return;
-      update(problem(latest.current, "unreachable", failureWords(error)));
+      update(
+        lost
+          ? problem(latest.current, "partly", lost.text)
+          : problem(latest.current, "unreachable", failureWords(error)),
+      );
       finished = true;
-      whenLost();
+      lost?.then();
     }
     if (!finished && !own.signal.aborted) {
-      update(problem(latest.current, "unreachable"));
-      whenLost();
+      update(lost ? problem(latest.current, "partly", lost.text) : problem(latest.current, "unreachable"));
+      lost?.then();
     }
   }
 
@@ -84,11 +90,18 @@ export function useCopilot() {
   function confirm(id: string) {
     if (latest.current.working) return;
     update(confirming(latest.current, id));
-    // A Confirm that was lost may have made some of its changes, so what's on screen is read again.
-    void run(`/copilot/confirmations/${id}/confirm`, {}, () => {
-      update(mark(latest.current, id, "waiting"));
-      void client.invalidateQueries();
-    });
+    // A Confirm that was lost may have made some of its changes, so the panel says so, and what's on screen is read again.
+    void run(
+      `/copilot/confirmations/${id}/confirm`,
+      {},
+      {
+        text: LOST_CONFIRM,
+        then: () => {
+          update(mark(latest.current, id, "waiting"));
+          void client.invalidateQueries();
+        },
+      },
+    );
   }
 
   function cancel(id: string) {

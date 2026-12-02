@@ -41,13 +41,41 @@ def step(number: str, name: str, kind: str, label: str, state: str, detail: str 
     }
 
 
+def _day(value: str) -> str:
+    """An ISO date as the app writes it in a sentence, such as "Dec 1"."""
+    try:
+        when = date.fromisoformat(value[:10])
+    except ValueError:
+        return value
+    return f"{when:%b} {when.day}"
+
+
+def _closing(arguments: dict[str, Any]) -> str | None:
+    start, end = arguments.get("close_from"), arguments.get("close_to")
+    if isinstance(start, str) and isinstance(end, str):
+        return f"closing from {_day(start)} to {_day(end)}"
+    if isinstance(start, str):
+        return f"closing from {_day(start)}"
+    if isinstance(end, str):
+        return f"closing by {_day(end)}"
+    return None
+
+
 def describe(arguments: dict[str, Any]) -> str:
-    """What was asked for, in a few plain words, such as "stage proposal, close from 2026-12-01"."""
+    """What was asked for, in a few plain words, such as "stage proposal, closing from Dec 1 to Dec 31"."""
     parts = []
+    closing = _closing(arguments)
     for name, value in arguments.items():
-        words = name.replace("_", " ")
+        if name in ("close_from", "close_to"):
+            if closing:
+                parts.append(closing)
+                closing = None
+            continue
+        words = "number" if name == "id" else name.removesuffix("_id").replace("_", " ")
         if isinstance(value, bool):
             parts.append(words if value else f"not {words}")
+        elif isinstance(value, str) and len(value) == 10 and value[4:5] == "-" and _day(value) != value:
+            parts.append(f"{words} {_day(value)}")
         else:
             parts.append(f"{words} {value}")
     return ", ".join(parts)

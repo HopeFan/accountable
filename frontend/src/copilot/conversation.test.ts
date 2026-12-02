@@ -137,9 +137,30 @@ describe("the conversation", () => {
     let state = apply(ask(EMPTY, "Move it"), confirmation("c-1", "Move A to B"));
     state = apply(ask(state, "x".repeat(2500)), answer("y".repeat(5000)));
     const sent = history(state);
-    expect(sent[1]).toEqual({ role: "assistant", text: "Waiting for you to confirm: Move A to B." });
+    expect(sent[1]).toEqual({
+      role: "assistant",
+      text: "You cancelled these changes, so nothing was changed: Move A to B.",
+    });
+    expect(history(apply(ask(EMPTY, "Move it"), confirmation("c-1", "Move A to B")))[1].text).toBe(
+      "Waiting for you to confirm: Move A to B.",
+    );
     expect(sent[2].text).toHaveLength(2000);
     expect(sent[3].text).toHaveLength(4000);
+  });
+
+  it("tells the model a confirmation was cancelled or expired, not that it is still waiting", () => {
+    const cancelled = history(
+      mark(apply(ask(EMPTY, "Move it"), confirmation("c-1", "Move A to B")), "c-1", "cancelled"),
+    );
+    expect(cancelled[1].text).toBe("You cancelled these changes, so nothing was changed: Move A to B.");
+    const expired = history(mark(apply(ask(EMPTY, "Move it"), confirmation("c-1", "Move A to B")), "c-1", "expired"));
+    expect(expired[1].text).toContain("expired");
+    expect(expired[1].text).not.toContain("Waiting");
+  });
+
+  it("leaves a confirmed card to the done line that follows it", () => {
+    const state = mark(apply(ask(EMPTY, "Move it"), confirmation("c-1", "Move A to B")), "c-1", "confirmed");
+    expect(history(state)).toEqual([{ role: "user", text: "Move it" }]);
   });
 });
 

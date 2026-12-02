@@ -16,6 +16,7 @@ import {
   emptyDatabase,
   isoDay,
   modelRequests,
+  releaseModel,
   resetModel,
   scriptModel,
 } from "./helpers";
@@ -39,7 +40,7 @@ test.beforeEach(async () => {
 });
 test.afterEach(resetModel);
 
-const fakeModel = { script: scriptModel, requests: modelRequests };
+const fakeModel = { script: scriptModel, requests: modelRequests, release: releaseModel };
 
 const button = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Copilot" });
 const panel = (page: Page) => page.getByRole("region", { name: "Copilot" });
@@ -60,6 +61,12 @@ async function dealsStages(request: Parameters<typeof addOrganization>[0], ...id
   const stages: string[] = [];
   for (const id of ids) stages.push((await (await request.get(`/api/deals/${id}`)).json()).stage);
   return stages;
+}
+
+/** A day as the step writes it, such as "Dec 1". */
+function shortDay(iso: string) {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function thisMonth() {
@@ -107,7 +114,7 @@ test("shows the tools it used as steps, before the answer, and then the answer f
 
   const finished = panel(page).getByText("Looked up deals");
   await expect(finished).toBeVisible();
-  await expect(panel(page).getByText(`close from ${from}, close to ${to}: 2 deals found`)).toBeVisible();
+  await expect(panel(page).getByText(`closing from ${shortDay(from)} to ${shortDay(to)}: 2 deals found`)).toBeVisible();
   // The step has arrived through the proxy while the model is still working on its answer.
   await expect(panel(page).getByText("Two deals close this month")).toHaveCount(0);
   await expect(panel(page).getByText("Two deals close this month: Renewal and Upgrade.")).toBeVisible();
@@ -246,7 +253,7 @@ test("Try again asks the same question once more", async ({ page }) => {
 });
 
 test("the panel is empty after a reload, and after signing out and in as someone else", async ({ page }) => {
-  await fakeModel.script([{ text: "A private answer." }, { text: "Late answer.", delay_ms: 2500 }]);
+  await fakeModel.script([{ text: "A private answer." }, { text: "Late answer.", hold: true }]);
   await page.goto("/");
   await open(page);
   await ask(page, "A private question");
@@ -259,13 +266,14 @@ test("the panel is empty after a reload, and after signing out and in as someone
 
   // A reply still on its way when someone signs out shows to no one.
   await ask(page, "Another question");
+  await expect.poll(async () => (await fakeModel.requests()).length).toBe(2);
   await page.getByRole("button", { name: /^Menu for / }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await chooseTeammate(page, "Dana Whitfield");
   await expect(page.getByRole("button", { name: "Menu for Dana Whitfield" })).toBeVisible();
   await open(page);
   await expect(panel(page).getByText("Ask about your organizations")).toBeVisible();
-  await page.waitForTimeout(3000);
+  await fakeModel.release();
   await expect(panel(page).getByText("Late answer.")).toHaveCount(0);
   await expect(panel(page).getByText("Another question")).toHaveCount(0);
 });

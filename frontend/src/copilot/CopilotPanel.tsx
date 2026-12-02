@@ -57,6 +57,7 @@ function Panel({ conversation, close, send, tryAgain, confirm, cancel, reset }: 
   const off = status.data?.available === false;
 
   useEffect(() => box.current?.focus(), []);
+  // Confirm and Cancel move focus to the message box before their card shrinks to a line, so the keyboard, and Escape, still work.
   // Escape closes it from anywhere inside it, and a page's own Escape is left alone (Z1).
   useEffect(() => {
     const element = root.current;
@@ -68,6 +69,9 @@ function Panel({ conversation, close, send, tryAgain, confirm, cancel, reset }: 
     const element = scroller.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [conversation.items]);
+
+  // Off, Send drops its Sea Green, which at 60% opacity still looked on in dark mode.
+  const sendOff = off || conversation.working || !text.trim();
 
   function submit() {
     if (off || !text.trim()) return;
@@ -114,7 +118,18 @@ function Panel({ conversation, close, send, tryAgain, confirm, cancel, reset }: 
             }}
           />
         )}
-        <Items conversation={conversation} {...{ confirm, cancel, tryAgain }} />
+        <Items
+          conversation={conversation}
+          {...{ tryAgain }}
+          confirm={(id) => {
+            box.current?.focus();
+            confirm(id);
+          }}
+          cancel={(id) => {
+            box.current?.focus();
+            cancel(id);
+          }}
+        />
       </div>
       <div className="flex-none px-4 pt-2 pb-3.5">
         <div className="flex items-end gap-2">
@@ -132,8 +147,8 @@ function Panel({ conversation, close, send, tryAgain, confirm, cancel, reset }: 
           />
           <button
             type="button"
-            className="btn btn-primary flex-none"
-            disabled={off || conversation.working || !text.trim()}
+            className={`btn flex-none ${sendOff ? "btn-secondary text-muted" : "btn-primary"}`}
+            disabled={sendOff}
             onClick={submit}
           >
             Send

@@ -455,9 +455,9 @@ export async function addIssuedInvoice(request: APIRequestContext, name: string,
 // The fake model this worker's backend asks instead of OpenRouter (Z19). See scripts/fake-model.mjs.
 
 export type ModelReply =
-  | { text: string; delay_ms?: number }
-  | { tool_calls: { name: string; arguments: object | string }[]; delay_ms?: number }
-  | { status: number; body: unknown; delay_ms?: number };
+  | { text: string; delay_ms?: number; hold?: boolean }
+  | { tool_calls: { name: string; arguments: object | string }[]; delay_ms?: number; hold?: boolean }
+  | { status: number; body: unknown; delay_ms?: number; hold?: boolean };
 
 export type ModelRequest = {
   authorization: string | null;
@@ -484,6 +484,11 @@ export async function scriptModel(replies: ModelReply[]) {
 /** What the backend has sent the fake model since the last reset. */
 export async function modelRequests(): Promise<ModelRequest[]> {
   return (await modelCall("/__requests")).json();
+}
+
+/** Sends the replies scripted with `hold: true`, and returns once they have gone. */
+export async function releaseModel() {
+  await modelCall("/__release", { method: "POST" });
 }
 
 export async function resetModel() {

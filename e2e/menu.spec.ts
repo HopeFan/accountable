@@ -1,7 +1,17 @@
 import type { Locator, Page, Route } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { SIGNED_IN, addLinkedDeal, card, chooseTeammate, column, isoDay, resetToSampleData } from "./helpers";
+import {
+  SIGNED_IN,
+  addLinkedDeal,
+  card,
+  chooseTeammate,
+  column,
+  isoDay,
+  resetModel,
+  resetToSampleData,
+  scriptModel,
+} from "./helpers";
 
 test.beforeAll(resetToSampleData);
 
@@ -476,6 +486,20 @@ function findLowContrast(page: Page): Promise<LowContrast[]> {
   });
 }
 
+const copilot = (page: Page) => page.getByRole("region", { name: "Copilot" });
+
+async function openCopilot(page: Page) {
+  await page.getByRole("banner").getByRole("button", { name: "Copilot" }).click();
+  await expect(copilot(page).getByRole("textbox", { name: "Message the Copilot" })).toBeFocused();
+}
+
+async function askCopilot(page: Page, text: string) {
+  await openCopilot(page);
+  const box = copilot(page).getByRole("textbox", { name: "Message the Copilot" });
+  await box.fill(text);
+  await box.press("Enter");
+}
+
 for (const mode of ["light", "dark"] as const) {
   test(`text on every screen meets the contrast rules in ${mode} mode`, async ({ page, request }) => {
     test.slow();
@@ -617,6 +641,41 @@ for (const mode of ["light", "dark"] as const) {
           await expect(results.getByRole("option").first()).toBeVisible();
         },
       },
+      {
+        // The Copilot panel as it opens: the examples, the muted note and Send switched off.
+        path: "/",
+        ready: async (page) => {
+          await openCopilot(page);
+          await expect(copilot(page).getByText("Ask about your organizations")).toBeVisible();
+          await expect(copilot(page).getByRole("button", { name: "Send" })).toBeDisabled();
+        },
+      },
+      {
+        // A problem line with its Try again button.
+        path: "/",
+        ready: async (page) => {
+          await scriptModel([{ status: 500, body: { error: { message: "Broken." } } }]);
+          await askCopilot(page, "Anything");
+          await expect(copilot(page).getByRole("button", { name: "Try again" })).toBeVisible();
+        },
+      },
+      {
+        // A failed step and a confirmation card waiting for its answer.
+        path: "/",
+        ready: async (page) => {
+          await scriptModel([
+            {
+              tool_calls: [
+                { name: "move_deal", arguments: { id: 999999, stage: "won" } },
+                { name: "add_organization", arguments: { name: "Contrast Co" } },
+              ],
+            },
+          ]);
+          await askCopilot(page, "Do both");
+          await expect(copilot(page).getByRole("button", { name: "Confirm" })).toBeVisible();
+          await expect(copilot(page).getByText(". Failed.", { exact: false })).toBeVisible();
+        },
+      },
       // Last, since it signs out.
       {
         path: "/",
@@ -627,16 +686,18 @@ for (const mode of ["light", "dark"] as const) {
       },
     ];
 
+    await resetModel();
     await page.goto("/");
     if (mode === "dark") await chooseTheme(page, "Dark");
     const low: Record<string, LowContrast[]> = {};
-    for (const screen of screens) {
+    for (const [number, screen] of screens.entries()) {
       await page.goto(screen.path);
       await expectMode(page, mode);
       await screen.ready(page);
       const found = await findLowContrast(page);
-      if (found.length) low[screen.path] = found;
+      if (found.length) low[`${number + 1}. ${screen.path}`] = found;
     }
+    await resetModel();
     expect(low).toEqual({});
   });
 }

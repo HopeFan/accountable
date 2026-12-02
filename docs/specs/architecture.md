@@ -81,7 +81,7 @@ scripts/
   test-runs.mjs                   lets the test runs on one computer share it: slots, the two turns to go and their queue, who's busy, and the speed tests' turn
   test-servers.mjs                starts one backend, one Vite server and one fake model for each Playwright worker
   fake-model.mjs                  the fake OpenRouter the end-to-end tests point the backend at: it answers from a script a
-                                  test sets, and keeps what it was sent (Z19). Node built-ins only
+                                  test sets, can hold a reply until the test releases it, and keeps what it was sent (Z19). Node built-ins only
   test-report.mjs                 turns what each test runner wrote into the summary that ends npm test
   agent-check-on-stop.mjs         the coding agent's hook that runs npm run check:quick when it finishes a turn
   agent-guard-env.mjs             the coding agent's hook that stops any edit to .env

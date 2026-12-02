@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createFakeModel } from "./fake-model.mjs";
 
@@ -57,6 +57,23 @@ describe("the fake model", () => {
     const started = Date.now();
     await ask();
     expect(Date.now() - started).toBeGreaterThanOrEqual(140);
+  });
+
+  it("holds a reply until it is released, and a reset lets it go", async () => {
+    await script({ text: "Held.", hold: true }, { text: "Also held.", hold: true });
+    let sent = false;
+    const first = ask().then((reply) => {
+      sent = true;
+      return reply;
+    });
+    await vi.waitFor(async () => expect(await requests()).toHaveLength(1));
+    expect(sent).toBe(false);
+    await post("/__release", {});
+    expect((await (await first).json()).choices[0].message.content).toBe("Held.");
+    const second = ask();
+    await vi.waitFor(async () => expect(await requests()).toHaveLength(2));
+    await post("/__reset", {});
+    expect((await (await second).json()).choices[0].message.content).toBe("Also held.");
   });
 
   it("keeps what it was sent, with the key", async () => {

@@ -119,7 +119,17 @@ export function history(state: Conversation): Message[] {
     if (item.kind === "user") return [{ role: "user" as const, text: item.text }];
     if (item.kind === "answer" || item.kind === "done") return [{ role: "assistant" as const, text: item.text }];
     if (item.kind === "confirmation") {
-      return [{ role: "assistant" as const, text: `Waiting for you to confirm: ${item.changes.join("; ")}.` }];
+      const changes = item.changes.join("; ");
+      const said: Record<Outcome, string | undefined> = {
+        waiting: `Waiting for you to confirm: ${changes}.`,
+        confirming: `Waiting for you to confirm: ${changes}.`,
+        cancelled: `You cancelled these changes, so nothing was changed: ${changes}.`,
+        expired: `These changes expired before they were confirmed, so nothing was changed: ${changes}.`,
+        // What was made, or what stopped it, is the "done" item that follows.
+        confirmed: undefined,
+      };
+      const text = said[item.outcome];
+      return text ? [{ role: "assistant" as const, text }] : [];
     }
     return [];
   });

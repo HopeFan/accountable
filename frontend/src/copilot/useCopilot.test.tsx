@@ -193,6 +193,15 @@ describe("confirming", () => {
     expect(invalidate).toHaveBeenCalled();
   });
 
+  it("says some changes may have been made when the confirm request is lost, with no Try again", async () => {
+    const { result } = await waiting({ replies: [new TypeError("Failed to fetch")] });
+    await act(async () => result.current.confirm("c-1"));
+    await waitFor(() => expect(result.current.conversation.working).toBe(false));
+    const last = result.current.conversation.items.at(-1);
+    expect(last).toMatchObject({ kind: "problem", tryAgain: false });
+    expect(last).toMatchObject({ text: expect.stringContaining("Some may have been made") });
+  });
+
   it("shows an expired confirmation as that, and nothing is read again", async () => {
     const { result, client } = await waiting({ replies: [lines(problem("expired", PROBLEMS.expired))] });
     const invalidate = vi.spyOn(client, "invalidateQueries");

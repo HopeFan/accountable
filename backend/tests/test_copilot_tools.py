@@ -165,6 +165,18 @@ def test_a_list_says_its_total_and_when_it_was_cut_to_50(api, make):
     assert "note" not in run(api, "list_deals", {"text": "Deal 0"}).data
 
 
+def test_every_list_is_cut_to_50_with_its_total(api, make):
+    for number in range(53):
+        make.organization(f"Organization {number:02}")
+        make.contact(f"Contact {number:02}")
+        make.product(f"Product {number:02}")
+    for name in ("list_organizations", "list_contacts", "list_products"):
+        narrowed = run(api, name, {})
+        assert (narrowed.found, narrowed.data["total"], narrowed.data["shown"]) == (53, 53, 50), name
+        assert len(narrowed.data["rows"]) == 50, name
+        assert narrowed.data["note"] == "Only the first 50 of 53 are shown.", name
+
+
 def test_the_filters_apply_before_the_cut_so_a_match_past_row_50_is_found(api, make):
     for number in range(52):
         make.deal(f"Filler {number:02}", stage="new")
