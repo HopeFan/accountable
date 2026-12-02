@@ -667,7 +667,7 @@ for (const mode of ["light", "dark"] as const) {
             {
               tool_calls: [
                 { name: "move_deal", arguments: { id: 999999, stage: "won" } },
-                { name: "add_organization", arguments: { name: "Contrast Co" } },
+                { name: "create_organization", arguments: { name: "Contrast Co" } },
               ],
             },
           ]);

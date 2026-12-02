@@ -1274,4 +1274,5 @@ Built on the `copilot` branch, following `docs/changes/copilot/plan.md`. The Cop
 - The fake model can hold a reply until `POST /__release`, so the sign-out test no longer sleeps. The contrast sweep in `e2e/menu.spec.ts` opens the panel empty, with a problem, and with a failed step and a confirmation card.
 - New tests: every list cut to 50, a stalled call after 60 seconds, a person freed after an abandoned message, the history for each outcome, and the lost Confirm. The Send button's off look, and the new behaviours, are in `docs/specs/copilot.md`; `testing.md` and `architecture.md` follow.
 - `package-lock.json` is back as it was at the start of the branch: the earlier `npm install` had moved `typescript-eslint` and others without being asked. The `backend.md` routes table is whole again.
+- Independent review (Codex): the person's name is typed into a profile, so it now goes to the model inside the untrusted block and not into the instruction sentences (Z14), with a test using an instruction-like name.
 - Not done: `update_activity` with only an id, `add_activity` with no deal or contact, and the other nits from the review.
